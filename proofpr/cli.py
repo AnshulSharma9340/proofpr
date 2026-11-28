@@ -46,6 +46,20 @@ def scan(
 
 
 @app.command()
+def demo(workdir: Path = typer.Option(Path("scans"), help="Where the scan folder is written.")) -> None:
+    """Offline demo: replay a scripted scan of the bundled demo app (real Docker and tests, no API key or cost)."""
+    from .harness.guardrails import Budget
+    from .orchestrator import run_scan
+    from .replay import FakeLLM, demo_scripts, prepare_demo_repo
+
+    repo = prepare_demo_repo(Path(__file__).resolve().parents[1] / "demo-app")
+    cfg = ScanConfig(repo_url=str(repo), open_pr=False, workdir=workdir.resolve(), fix_retries=2)
+    typer.secho("Replay mode: the agents' turns are scripted; everything else (Docker, tests, git) is real.", fg="yellow")
+    ctx = run_scan(cfg, llm=FakeLLM(demo_scripts(), Budget(cfg.max_cost_usd)))
+    (ctx.root / "REPLAY").write_text("This scan was a scripted replay (python -m proofpr demo).\n", encoding="utf-8")
+
+
+@app.command()
 def serve(
     host: str = typer.Option("127.0.0.1", help="Use 0.0.0.0 only behind HTTPS with PROOFPR_DASHBOARD_TOKEN set."),
     port: int = typer.Option(8765),

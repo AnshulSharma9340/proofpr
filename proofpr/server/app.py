@@ -101,6 +101,7 @@ def create_app(workdir: Path, start_worker: bool = True, runner=None) -> FastAPI
             c = counts.get(s["id"], {})
             s["findings"] = c.get("findings", 0)
             s["fixed"] = c.get("fixed", 0) or 0
+            s["replay"] = SCAN_ID.match(s["id"] or "") is not None and (workdir / s["id"] / "REPLAY").exists()
         return scans
 
     @app.get("/api/scans/{scan_id}")
@@ -110,7 +111,8 @@ def create_app(workdir: Path, start_worker: bool = True, runner=None) -> FastAPI
         saved = read_json(path / "findings.json", {})
         report = (path / "report.md").read_text(encoding="utf-8") if (path / "report.md").exists() else ""
         shots = sorted(p.relative_to(path).as_posix() for p in (path / "evidence").rglob("*.png"))
-        return {**record, **saved, "report": report, "app_map": read_json(path / "app_map.json", {}), "screenshots": shots}
+        return {**record, **saved, "report": report, "app_map": read_json(path / "app_map.json", {}),
+                "screenshots": shots, "replay": (path / "REPLAY").exists()}
 
     @app.get("/api/scans/{scan_id}/trace")
     def get_trace(scan_id: str, agent: str | None = None, kind: str | None = None, limit: int = 2000):
