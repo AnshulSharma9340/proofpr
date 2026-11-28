@@ -1,0 +1,156 @@
+{
+  "quicknotes": {
+    "path": "demo-app",
+    "bugs": [
+      {
+        "check": "leaked_secret",
+        "test": "test_leaked_secret.py",
+        "severity": "critical"
+      },
+      {
+        "check": "idor",
+        "test": "test_idor.py",
+        "severity": "critical"
+      },
+      {
+        "check": "no_rate_limit",
+        "test": "test_rate_limit.py",
+        "severity": "high"
+      },
+      {
+        "check": "double_submit",
+        "test": "test_double_submit.py",
+        "severity": "high"
+      },
+      {
+        "check": "crash_on_bad_input",
+        "test": "test_crash.py",
+        "severity": "high"
+      }
+    ],
+    "advisories": [
+      "no_tests",
+      "no_ci",
+      "no_logging",
+      "no_error_tracking"
+    ]
+  },
+  "shopfast": {
+    "path": "bench/apps/shopfast",
+    "bugs": [
+      {
+        "check": "race_condition",
+        "test": "test_race_condition.py",
+        "severity": "high"
+      },
+      {
+        "check": "missing_auth",
+        "test": "test_missing_auth.py",
+        "severity": "critical"
+      },
+      {
+        "check": "open_cors",
+        "test": "test_open_cors.py",
+        "severity": "high"
+      },
+      {
+        "check": "missing_validation",
+        "test": "test_missing_validation.py",
+        "severity": "medium"
+      },
+      {
+        "check": "unverified_webhook",
+        "test": "test_unverified_webhook.py",
+        "severity": "critical"
+      },
+      {
+        "check": "no_rate_limit",
+        "test": "test_rate_limit.py",
+        "severity": "high"
+      }
+    ],
+    "advisories": [
+      "no_health_check",
+      "no_tests",
+      "no_ci"
+    ]
+  },
+  "scaleboard": {
+    "path": "bench/apps/scaleboard",
+    "bugs": [
+      {
+        "check": "stateful_server",
+        "test": "test_stateful_server.py",
+        "severity": "high"
+      },
+      {
+        "check": "missing_timeout",
+        "test": "test_missing_timeout.py",
+        "severity": "high"
+      },
+      {
+        "check": "dependency_failure",
+        "test": "test_dependency_failure.py",
+        "severity": "high"
+      }
+    ],
+    "advisories": [
+      "in_process_scheduler",
+      "env_not_documented",
+      "no_tests"
+    ]
+  },
+  "pgtasks": {
+    "path": "bench/apps/pgtasks",
+    "bugs": [
+      {
+        "check": "idor",
+        "test": "test_idor.py",
+        "severity": "critical"
+      },
+      {
+        "check": "sql_injection",
+        "alias": [
+          "other"
+        ],
+        "test": "test_sql_injection.py",
+        "severity": "critical"
+      },
+      {
+        "check": "no_pagination",
+        "alias": [
+          "unbounded_query"
+        ],
+        "test": "test_no_pagination.py",
+        "severity": "medium"
+      }
+    ],
+    "advisories": [
+      "no_migrations",
+      "env_not_documented"
+    ]
+  },
+  "vitestore": {
+    "path": "bench/apps/vitestore",
+    "bugs": [
+      {
+        "check": "leaked_secret",
+        "test": "test_leaked_secret.py",
+        "severity": "critical"
+      }
+    ],
+    "advisories": [
+      "committed_env",
+      "supabase_rls_disabled"
+    ]
+  },
+  "cleanapp": {
+    "path": "bench/apps/cleanapp",
+    "bugs": [],
+    "advisories": [],
+    "known_real": [
+      "stateful_server"
+    ],
+    "note": "Control app: no planted bugs. Its in-memory sessions really do break with 2 replicas, so a stateful_server finding is a true positive."
+  }
+}

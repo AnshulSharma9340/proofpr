@@ -81,6 +81,8 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
         log("2/8 Map: reading the code")
         base_map = static_map(ctx.facts)
         ctx.app_map = merge_maps(base_map, agents.run_mapper(ctx, llm, base_map))
+        for key in ctx.facts.repo_env:  # the repo's own committed .env values win
+            ctx.app_map["env_vars"].pop(key, None)
         (ctx.root / "app_map.json").write_text(json.dumps(ctx.app_map, indent=2), encoding="utf-8")
 
         log("3/8 Boot: starting the app in a Docker sandbox")

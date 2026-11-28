@@ -54,8 +54,9 @@ class ApiPack(Pack):
                 text = facts.read(r["file"])
                 if not WEBHOOK_VERIFY.search(text):
                     hints.append(Hint("unverified_webhook", f"{r['method']} {r['path']} ({r['file']})", "no signature verification found in this file"))
-        for rel, n, line in facts.grep(r"\.(findMany|find|findAll)\(\s*\)|SELECT \* FROM \w+\s*['\"`;]", limit=30):
-            hints.append(Hint("no_pagination", f"{rel}:{n}", line))
+        for rel, n, line in facts.grep(r"\.(findMany|find|findAll)\(\s*\)|\.from\(['\"]\w+['\"]\)\.select\(|SELECT\s+\*?[\w\s,.*]*\s+FROM\s", limit=40):
+            if not re.search(r"LIMIT|\.limit\(|take:|\.range\(|per_page|pageSize|COUNT\(", line, re.I):
+                hints.append(Hint("no_pagination", f"{rel}:{n}", f"query with no limit: {line}"))
         for rel, n, line in facts.grep(r"(req\.body|req\.query|req\.params)\.[a-zA-Z_]+\.(trim|toLowerCase|toUpperCase|slice|split|length|map)", limit=30):
             hints.append(Hint("crash_on_bad_input", f"{rel}:{n}", f"uses an input field without checking it exists: {line}"))
         for rel in facts.code_files():

@@ -1,0 +1,89 @@
+[
+  {
+    "app": "pgtasks",
+    "framework": "express",
+    "advisories_found": [
+      "env_not_documented",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_migrations",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_migrations",
+      "env_not_documented"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "idor",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_idor.py": true,
+      "test_sql_injection.py": true,
+      "test_no_pagination.py": true
+    },
+    "truth_verdicts": {
+      "test_idor.py": "failed",
+      "test_sql_injection.py": "failed",
+      "test_no_pagination.py": "failed"
+    },
+    "hinted_bugs": [
+      "idor"
+    ],
+    "seconds": 38.8
+  },
+  {
+    "app": "vitestore",
+    "framework": "vite",
+    "advisories_found": [
+      "committed_env",
+      "no_ci",
+      "no_error_tracking",
+      "no_tests",
+      "supabase_rls_disabled"
+    ],
+    "advisories_expected": [
+      "committed_env",
+      "supabase_rls_disabled"
+    ],
+    "boots": true,
+    "hints": [
+      "leaked_secret",
+      "open_cors"
+    ],
+    "bugs_present": {
+      "test_leaked_secret.py": true
+    },
+    "truth_verdicts": {
+      "test_leaked_secret.py": "failed"
+    },
+    "hinted_bugs": [
+      "leaked_secret"
+    ],
+    "seconds": 82.4
+  },
+  {
+    "app": "cleanapp",
+    "framework": "express",
+    "advisories_found": [
+      "no_error_tracking",
+      "no_logging"
+    ],
+    "advisories_expected": [],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "idor",
+      "stateful_server"
+    ],
+    "bugs_present": {},
+    "truth_verdicts": {},
+    "hinted_bugs": [],
+    "seconds": 22.7
+  }
+]

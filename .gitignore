@@ -5,3 +5,4 @@ __pycache__/
 scans/
 node_modules/
 .pytest_cache/
+!bench/apps/*/.env

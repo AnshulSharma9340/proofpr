@@ -24,6 +24,11 @@ GENERIC_SECRET = re.compile(
 )
 PUBLIC_OK = re.compile(r"(?i)publishable|pk_(live|test)|anon|public|recaptcha_site|NEXT_PUBLIC_SUPABASE_ANON")
 
+SQL_BUILT = re.compile(
+    r"""(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe|exec)\s*\(\s*`[^`]*(SELECT|INSERT|UPDATE|DELETE|WHERE)[^`]*\$\{"""
+    r"""|(query|execute|exec)\s*\(\s*['"][^'"]*(SELECT|INSERT|UPDATE|DELETE|WHERE)[^'"]*['"]\s*\+""",
+    re.I,
+)
 LIMITER_DEPS = ("express-rate-limit", "rate-limiter-flexible", "@upstash/ratelimit", "express-slow-down",
                 "@fastify/rate-limit", "koa-ratelimit", "hono-rate-limiter", "limiter", "bottleneck", "@nestjs/throttler")
 HASH_DEPS = ("bcrypt", "bcryptjs", "argon2", "@node-rs/argon2", "@node-rs/bcrypt", "scrypt-js")
@@ -50,6 +55,11 @@ CHECKS = [
           "Send requests with `Origin: https://attacker.example`. It is a problem when the response allows that origin "
           "(reflected or `*`) together with credentials, on endpoints that use cookies or return private data.",
           "high"),
+    Check("sql_injection", "security", "User input is pasted into database queries",
+          "Find queries built by string concatenation or template literals with request data. Prove it with input "
+          "that changes the query's meaning: e.g. a search that returns other users' rows, or a login that succeeds "
+          "without the password. Never run destructive payloads (no DROP, DELETE or UPDATE).",
+          "critical"),
     Check("plaintext_passwords", "security", "Passwords stored in plain text",
           "Show that a password is stored or returned as-is: e.g. an API (admin, debug, profile) returns the password "
           "field equal to what the user signed up with.",
@@ -75,6 +85,8 @@ class SecurityPack(Pack):
                                   "no rate-limiting library in package.json"))
         if facts.grep(re.compile(r"password", re.I)) and not facts.has_dep(*HASH_DEPS) and not facts.grep(r"pbkdf2|scrypt|createHash\(['\"]sha"):
             hints.append(Hint("plaintext_passwords", "package.json", "code handles passwords but no hashing library or KDF is used"))
+        for rel, n, line in facts.grep(SQL_BUILT, limit=20):
+            hints.append(Hint("sql_injection", f"{rel}:{n}", f"query built from strings: {line}"))
         for r in facts.routes:
             if re.search(r"/admin|/users\b|/debug|/internal|/export", r["path"], re.I):
                 hints.append(Hint("missing_auth", f"{r['method']} {r['path']} ({r['file']})", "sensitive-looking route: confirm it requires the right user"))
@@ -104,8 +116,26 @@ class SecurityPack(Pack):
         return out
 
 
+JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.(eyJ[A-Za-z0-9_\-]{8,})\.[A-Za-z0-9_\-]{8,}")
+PRIVILEGED_ROLES = {"service_role", "admin", "supabase_admin", "postgres"}
+
+
+def _jwt_role(payload_b64: str) -> str | None:
+    import base64
+    import json
+    try:
+        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
+        return json.loads(base64.urlsafe_b64decode(padded)).get("role")
+    except (ValueError, json.JSONDecodeError, AttributeError):
+        return None
+
+
 def find_secrets(text: str) -> list[tuple[str, str, str]]:
     found = []
+    for m in JWT.finditer(text):
+        role = _jwt_role(m.group(1))
+        if role in PRIVILEGED_ROLES:
+            found.append((f"JWT with privileged role `{role}` (e.g. a Supabase service_role key)", f"offset {m.start()}", _mask(m.group(0))))
     for label, regex in SECRET_PATTERNS:
         for m in regex.finditer(text):
             found.append((label, f"offset {m.start()}", _mask(m.group(0))))
@@ -131,6 +161,7 @@ def cors_probe(probe: Probe) -> list[Hint]:
             continue
         acao = r.headers.get("access-control-allow-origin")
         acac = r.headers.get("access-control-allow-credentials")
-        if acao in (evil, "*") and r.status_code < 500:
+        # `*` without credentials is harmless for cookie sessions; a reflected origin is not.
+        if r.status_code < 500 and (acao == evil or (acao == "*" and acac == "true")):
             hints.append(Hint("open_cors", f"GET {path}", f"Access-Control-Allow-Origin: {acao}, Allow-Credentials: {acac}"))
     return hints

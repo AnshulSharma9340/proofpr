@@ -68,6 +68,7 @@ class RepoFacts:
     data_stores: list[str] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
     tracked_files: list[str] = field(default_factory=list)
+    repo_env: set[str] = field(default_factory=set)
     has_dockerfile: bool = False
 
     def all_deps(self) -> dict[str, str]:
@@ -151,7 +152,14 @@ def analyze(root: Path) -> RepoFacts:
             key = line.split("=", 1)[0].strip()
             if re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
                 env.add(key)
-    facts.env_vars = sorted(env - BUILTIN_ENV)
+    # Values the repo itself ships (a committed .env) are the app's real config: never override them.
+    for env_file in (".env", ".env.local", ".env.production", ".env.development"):
+        if env_file in facts.files:
+            for line in facts.read(env_file).split("\n"):
+                key = line.split("=", 1)[0].strip()
+                if re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+                    facts.repo_env.add(key)
+    facts.env_vars = sorted(env - BUILTIN_ENV - facts.repo_env)
     facts.data_stores = sorted({v for k, v in DATA_STORES.items() if k in facts.all_deps()})
     facts.port = _detect_port(facts)
     return facts
