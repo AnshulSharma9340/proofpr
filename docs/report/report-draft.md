@@ -10,7 +10,7 @@ AI app builders let people with no programming background ship web applications 
 
 ProofPR is an agent harness that runs the app in an isolated Docker sandbox and has AI agents explore it. It reports a problem only after a test proves it on the running app, and opens a pull request only after the fix passes that test, the app's normal behaviour and an independent review. Its checks cover security, API robustness, scaling (load balancers, load, slow third parties), background jobs, databases (including Supabase and Firebase rules) and operations.
 
-On a seeded benchmark of 7 apps with 22 planted bugs, all of which boot in the sandbox, deterministic checks point at 22/22 planted bugs before any model runs, against 2/22 flagged by Semgrep and Gitleaks combined. **[TODO: recall, oracle-verified fix rate and cost of full scans, and the precision measured on 100 public vibe-coded repositories.]**
+On a seeded benchmark of 7 apps with 22 planted bugs, all of which boot in the sandbox, deterministic checks point at 22/22 planted bugs before any model runs. Semgrep and Gitleaks combined flag 2/22. An LLM code reviewer using the same model mentions all 22, but only among 66 unproven claims, 7 of them on a control app with no planted bugs. **[TODO: recall, oracle-verified fix rate and cost of full scans, and the precision measured on 100 public vibe-coded repositories.]**
 
 ---
 
@@ -150,11 +150,25 @@ The study runs in **report-only mode**: no pull requests on other people's repos
 
 Every planted bug is confirmed present by its truth test. Every app boots, including those with generated Dockerfiles (Express, Next.js, Vite) and the one needing Postgres. On the control app the deterministic checks raise 3 leads (suspicions, one of them a real scaling issue) and 2 low-severity configuration findings.
 
-### 6.2 Static tools miss what only shows up at runtime
+### 6.2 Baselines: static tools miss runtime bugs; an LLM reader finds them but proves nothing
 
-| Tool | Planted bugs flagged | Other output |
-| --- | --- | --- |
-| Semgrep + Gitleaks | 2/22 (shopfast CORS; the service-role JWT in vitestore's committed `.env`) | 8 Semgrep rules on scaleboard: 6 cookie settings, a hardcoded session secret (a real issue, though not planted), a path-join warning |
+| Baseline | Planted bugs flagged | Findings reported | Proven | Cost |
+| --- | --- | --- | --- | --- |
+| Semgrep + Gitleaks | 2/22 | 11 | 0 | free |
+| LLM code reviewer, no runtime (same model as ProofPR, via the Claude Code CLI) | 22/22 | 66, including 7 on the control app | 0 | ~$0.1 per app at list prices |
+
+The two baselines fail in opposite ways.
+
+**Static tools flag only 2/22:** shopfast's open CORS, and the service-role JWT in vitestore's committed `.env`. Their other output is 8 Semgrep rules on scaleboard: 6 cookie settings, a hardcoded session secret (real, though not planted) and a path-join warning.
+
+**The LLM reviewer mentions every planted bug, but as one of 66 unranked claims.** Its 7 claims on the control app are plausible code-review remarks: memory growth, sessions that never expire, user enumeration by timing, a missing `trust proxy`. None was planted, none is proven, and nothing tells the founder which of the 66 matter.
+
+ProofPR's contribution is therefore not recall over an LLM reader. It is **evidence**:
+- a finding exists only when a test fails on the running app;
+- a fix ships only when that test passes, normal behaviour still works, and an independent reviewer agrees;
+- on the benchmark, our own truth tests check the fix again.
+
+**[TODO: precision of the LLM reviewer's 44 unmatched claims, labelled by hand.]**
 
 They missed:
 - every IDOR
