@@ -45,12 +45,20 @@ def new_context(cfg: ScanConfig) -> ScanContext:
 
 
 def clone(ctx: ScanContext) -> None:
+    url = ctx.cfg.repo_url
+    if ctx.cfg.github_token and "github.com" in url:
+        from .publisher import owner_repo
+        from .server.github_app import authed_clone_url
+        url = authed_clone_url(owner_repo(url), ctx.cfg.github_token)
     out = subprocess.run(
-        ["git", "clone", "-q", "-c", "core.autocrlf=false", ctx.cfg.repo_url, str(ctx.repo_dir)],
+        ["git", "clone", "-q", "-c", "core.autocrlf=false", url, str(ctx.repo_dir)],
         capture_output=True, text=True, encoding="utf-8",
     )
     if out.returncode != 0:
-        raise RuntimeError(f"git clone failed: {out.stderr.strip()}")
+        err = out.stderr.strip()
+        if ctx.cfg.github_token:
+            err = err.replace(ctx.cfg.github_token, "***")
+        raise RuntimeError(f"git clone failed: {err}")
     ctx.default_branch = git(ctx.repo_dir, "rev-parse", "--abbrev-ref", "HEAD")
     ctx.commit_sha = git(ctx.repo_dir, "rev-parse", "HEAD")
     ctx.branch = f"proofpr/scan-{ctx.scan_id}"

@@ -46,6 +46,23 @@ def scan(
 
 
 @app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Use 0.0.0.0 only behind HTTPS with PROOFPR_DASHBOARD_TOKEN set."),
+    port: int = typer.Option(8765),
+    workdir: Path = typer.Option(Path("scans")),
+) -> None:
+    """Run the dashboard, the scan queue and the GitHub webhook endpoint."""
+    import uvicorn
+
+    from .server.app import create_app
+
+    if host != "127.0.0.1" and not os.environ.get("PROOFPR_DASHBOARD_TOKEN"):
+        typer.secho("Refusing to listen beyond localhost without PROOFPR_DASHBOARD_TOKEN.", fg="red")
+        raise typer.Exit(1)
+    uvicorn.run(create_app(workdir), host=host, port=port)
+
+
+@app.command()
 def doctor() -> None:
     """Check that everything ProofPR needs is ready."""
     problems = doctor_checks()

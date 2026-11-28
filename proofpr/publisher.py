@@ -118,7 +118,15 @@ def _finding_section(f: Finding, fixed: bool) -> list[str]:
 
 
 def open_pr(ctx: ScanContext, title: str, body: str) -> str:
-    git(ctx.repo_dir, "push", "-u", "origin", ctx.branch)
+    try:
+        git(ctx.repo_dir, "push", "-u", "origin", ctx.branch)
+    except RuntimeError as e:
+        token = ctx.cfg.github_token
+        raise RuntimeError(str(e).replace(token, "***") if token else str(e)) from None
+    if ctx.cfg.github_token:  # GitHub App mode: REST API with the installation token
+        from .server.github_app import open_pull_request
+        return open_pull_request(owner_repo(ctx.cfg.repo_url), ctx.cfg.github_token, ctx.branch,
+                                 ctx.default_branch, title, body)
     body_file = ctx.root / "pr_body.md"
     body_file.write_text(body, encoding="utf-8")
     out = subprocess.run(
