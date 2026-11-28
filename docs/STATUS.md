@@ -30,9 +30,17 @@ Built overnight; every step is a commit in this repo's history (`git log --oneli
 
 Agents now run through `claude -p` (`--via cli`, automatic when no key is set). The CLI runs with no built-in tools, in safe mode, with no MCP servers and in an empty folder. Verified by `pytest -m cli`: a real agent called a tool, got the result back on the same session and finished.
 
-- Real scan of `proofpr-demo-app` (Phase 0 gate): **running**; log in `scans/first-real-scan.log`.
-- LLM-only baseline on the benchmark: **running**; results in `study/baselines/`.
-- Benchmark scans and the ablation: next, via `python -m bench.run scan --max-cost 200`.
+**Phase 0 gate passed (2026-11-29).** First real scan of `AnshulSharma9340/proofpr-demo-app` (all testing GitHub activity uses that account):
+
+| Measure | Result |
+| --- | --- |
+| Proven problems | 10: all 5 planted bugs, plus plain-text passwords, negative quantities, stack traces in error pages, state lost behind a load balancer, no paging |
+| Fixed and verified | 8 (all 5 planted bugs among them); F9 and F10 were refused by the model's safety classifier during verification, not rejected on merit |
+| Production Readiness Score | 58 → 88 |
+| Run | 34 min, 120 model calls (Claude Code CLI bridge) |
+| Pull request | https://github.com/AnshulSharma9340/proofpr-demo-app/pull/1 (8 commits, one per fix, proof tests included) |
+
+Since then the bridge retries declined turns on fallback models, so retries are running for F9 and F10. The LLM-only baseline is done (`study/baselines/SUMMARY.md`), and benchmark scans are running (`scans/bench-scan.log`).
 
 ## Ready, waiting on you
 

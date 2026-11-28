@@ -181,6 +181,21 @@ They missed:
 
 ### 6.3 Full scans
 
+**The demo app, first real run** (Claude Opus 5.5 through the Claude Code CLI bridge, effort high):
+
+| Measure | Result |
+| --- | --- |
+| Proven problems | 10: the 5 planted bugs plus 5 genuine extra issues (plain-text passwords, negative quantities, stack traces in error pages, sessions lost behind a load balancer, no paging) |
+| Fixed and verified | 8, including all 5 planted bugs |
+| Production Readiness Score | 58 → 88 |
+| Time and model calls | 34 minutes, 120 calls |
+
+Notable behaviour:
+
+- The Tester used the `replicas=2` directive on its own to prove a scaling bug.
+- The Verifier rejected one paging fix on its merits, and the Fixer's next attempt answered its feedback.
+- Several verification turns were declined by the model's safety classifier: security-flavoured proof tests can look like attacks. Two findings ran out of attempts that way. The bridge now retries declined turns on fallback models.
+
 **[TODO: `python -m bench.run scan` → recall, oracle fix rate, unmatched findings, cost and time per app.]**
 
 ### 6.4 Study of 100 public repositories
