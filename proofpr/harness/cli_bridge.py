@@ -137,7 +137,12 @@ class ClaudeCliLLM:
 
         started = time.time()
         usd = 0.0
-        for model in (self.model, *self.FALLBACK_MODELS):
+        # Sticky fallback: once a session's turns trip the safety classifier, keep it on the fallback
+        # model instead of paying for a declined attempt plus a rerun on every later turn.
+        first = state.get("model", self.model)
+        chain = [first] + [m for m in (self.model, *self.FALLBACK_MODELS) if m != first and
+                           (m in self.FALLBACK_MODELS)]
+        for model in chain:
             args = [self.exe, "-p", "--tools", "", "--safe-mode", "--strict-mcp-config", "--permission-prompts", "none",
                     "--model", model, "--effort", self.effort, "--output-format", "json",
                     "--json-schema", json.dumps(_schema(tools))]
@@ -150,6 +155,11 @@ class ClaudeCliLLM:
             if out.get("is_error") is False:
                 state["started"] = True
             if not _declined(out):
+                if out.get("safety_stops") and "model" not in state:
+                    state["model"] = self.FALLBACK_MODELS[0]
+                    self.trace.write("sticky_fallback", agent=agent, model=state["model"])
+                elif model != self.model:
+                    state["model"] = model
                 break
             self.trace.write("model_declined", agent=agent, model=model, detail=str(out.get("result"))[:300])
             if not state["started"]:  # the session never began: start the fallback on a fresh one
