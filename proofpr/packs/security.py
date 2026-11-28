@@ -108,6 +108,7 @@ class SecurityPack(Pack):
                     f"{rel} is tracked by git and defines: {', '.join(keys[:12])}",
                     "Remove it from git (git rm --cached), add it to .gitignore, and rotate every key it contained.",
                 ))
+        out += _secrets_in_history(facts)
         for issue in inspect_packages(facts.deps):
             out.append(Advisory(
                 "suspicious_package", "security", issue["title"], issue["severity"], "package.json",
@@ -128,6 +129,32 @@ def _jwt_role(payload_b64: str) -> str | None:
         return json.loads(base64.urlsafe_b64decode(padded)).get("role")
     except (ValueError, json.JSONDecodeError, AttributeError):
         return None
+
+
+def _secrets_in_history(facts) -> list[Advisory]:
+    """Secrets that were committed at some point, even if the file was later changed or deleted."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "log", "-p", "-n", "300", "--no-color", "--unified=0"], cwd=facts.root,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    hits, current_file = [], None
+    for line in out[:5_000_000].split("\n"):
+        if line.startswith("+++ b/"):
+            current_file = line[6:]
+        elif line.startswith("-") and not line.startswith("---"):  # removed lines: still in history
+            for label, _, sample in find_secrets(line):
+                hits.append(f"{current_file}: {label} {sample}")
+    if not hits:
+        return []
+    return [Advisory(
+        "secret_in_history", "security", "A secret was removed from the code but is still in git history", "high",
+        ", ".join(sorted({h.split(':')[0] for h in hits}))[:200],
+        "Deleting a key from the code does not delete it from the repository's history; anyone with access can still read it.",
+        "; ".join(hits[:5]),
+        "Rotate (replace) the key with its provider. Rewriting history is optional once the old key no longer works.",
+    )]
 
 
 def find_secrets(text: str) -> list[tuple[str, str, str]]:

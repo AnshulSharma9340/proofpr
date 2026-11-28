@@ -27,6 +27,20 @@ from .sandbox.docker import Sandbox
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
+PROOF_TESTS_README = """# ProofPR proof tests
+
+Each test here proved a real bug in this app (it failed before the fix) and passes now.
+Keep them: they stop the same bugs from silently coming back.
+
+Run them against your app running locally:
+
+    pip install pytest httpx
+    BASE_URL=http://localhost:3000 pytest proofpr-tests
+
+A test may start with `# proofpr: ...` lines: the conditions ProofPR used to reproduce the
+bug (for example `replicas=2` means two copies of the app behind a load balancer).
+"""
+
 
 def new_context(cfg: ScanConfig) -> ScanContext:
     scan_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
@@ -209,8 +223,16 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
             continue
 
         finding.fix_summary = result.result if isinstance(result.result, str) else "See the diff."
+        changed = git(ctx.repo_dir, "diff", "--cached", "--name-only", "HEAD").split("\n")
+        if "package.json" in changed and (ctx.repo_dir / "package-lock.json").exists():
+            code, out = ctx.sandbox.refresh_lockfile()
+            if code != 0:
+                ctx.notes.append(f"{finding.id}: package-lock.json could not be refreshed; run `npm install` before merging.")
         tests_dir = ctx.repo_dir / "proofpr-tests"
         tests_dir.mkdir(exist_ok=True)
+        readme = tests_dir / "README.md"
+        if not readme.exists():
+            readme.write_text(PROOF_TESTS_README, encoding="utf-8")
         shutil.copy(ctx.proofs_dir / test_file(finding.proof_test), tests_dir / test_file(finding.proof_test))
         git(ctx.repo_dir, "add", "-A")
         message = (

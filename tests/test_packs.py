@@ -76,6 +76,16 @@ def test_committed_env_file(tmp_path: Path):
     assert len(env) == 1 and "OPENAI_API_KEY" in env[0].evidence and "sk-123" not in env[0].evidence
 
 
+def test_secret_still_in_git_history(tmp_path: Path):
+    repo = _repo(tmp_path, {"package.json": "{}", "config.js": 'const key = "sk_live_' + "b" * 24 + '";\n'})
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run(git + ["commit", "-q", "-m", "add key"], cwd=repo, check=True)
+    (repo / "config.js").write_text("const key = process.env.STRIPE_KEY;\n")
+    subprocess.run(git + ["commit", "-q", "-am", "move key to env"], cwd=repo, check=True)
+    found = [a for p in default_packs() for a in p.advisories(analyze(repo)) if a.check == "secret_in_history"]
+    assert len(found) == 1 and "config.js" in found[0].location and "b" * 24 not in found[0].evidence
+
+
 def test_supabase_firebase_prisma_advisories(tmp_path: Path):
     repo = _repo(tmp_path, {
         "package.json": json.dumps({"dependencies": {"@supabase/supabase-js": "2", "@prisma/client": "5"}}),

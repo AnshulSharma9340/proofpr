@@ -352,6 +352,15 @@ class Sandbox:
             timeout=timeout,
         )
 
+    def refresh_lockfile(self) -> tuple[int, str]:
+        """After a fix changed package.json, bring package-lock.json in line (no install scripts run)."""
+        return self._run_container(
+            "node:22-alpine", ["sh", "-c", "npm install --package-lock-only --ignore-scripts --no-audit --no-fund"],
+            network=self.network.name, working_dir="/work",
+            mounts=[Mount(target="/work", source=str(self.repo_dir), type="bind", read_only=False)],
+            timeout=300,
+        )
+
     def _run_container(self, image: str, command: list[str], timeout: int, **kwargs) -> tuple[int, str]:
         container = self.client.containers.run(image, command, detach=True, **LIMITS, **kwargs)
         try:
