@@ -122,6 +122,18 @@ def test_in_process_scheduler(tmp_path: Path):
     assert [a.check for a in JobsPack().advisories(analyze(repo))] == ["in_process_scheduler"]
 
 
+def test_sql_flavour_respects_prisma_provider(tmp_path: Path):
+    from types import SimpleNamespace
+    from proofpr.sandbox.docker import Sandbox
+    sb = Sandbox.__new__(Sandbox)
+    for provider, expected in (("sqlite", None), ("postgresql", "postgres"), ("mysql", "mysql")):
+        repo = tmp_path / provider
+        (repo / "prisma").mkdir(parents=True)
+        (repo / "prisma" / "schema.prisma").write_text(f'datasource db {{\n  provider = "{provider}"\n  url = env("DATABASE_URL")\n}}\n')
+        sb.repo_dir, sb.facts = repo, SimpleNamespace(data_stores=["prisma"])
+        assert sb._sql_flavour() == expected
+
+
 def test_generated_dockerfiles(tmp_path: Path):
     nxt = analyze(_repo(tmp_path / "n", {"package.json": json.dumps({"dependencies": {"next": "14"}, "scripts": {"build": "next build", "start": "next start"}})}, track=False))
     text = generate_dockerfile(nxt, 3000, {"NEXT_PUBLIC_X": "proofpr-test"})

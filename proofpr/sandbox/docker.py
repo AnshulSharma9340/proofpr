@@ -103,7 +103,9 @@ class Sandbox:
         wanted = set()
         stores = set(self.facts.data_stores) if self.facts is not None else set()
         if stores & {"postgres", "prisma", "drizzle", "sequelize", "typeorm"}:
-            wanted.add(self._sql_flavour())
+            flavour = self._sql_flavour()
+            if flavour:
+                wanted.add(flavour)
         if "mongodb" in stores:
             wanted.add("mongodb")
         if "redis" in stores:
@@ -123,13 +125,18 @@ class Sandbox:
         for name in self.services:
             self._wait_service(name)
 
-    def _sql_flavour(self) -> str:
+    def _sql_flavour(self) -> str | None:
+        """Which SQL server the app needs; None for SQLite (a file inside the app container)."""
         schema = self.repo_dir / "prisma" / "schema.prisma"
         if schema.exists():
             text = schema.read_text(encoding="utf-8", errors="ignore")
-            if 'provider = "mysql"' in text:
-                return "mysql"
-        return "postgres"
+            provider = re.search(r'datasource\s+\w+\s*\{[^}]*provider\s*=\s*"(\w+)"', text, re.S)
+            if provider:
+                return {"postgresql": "postgres", "postgres": "postgres", "mysql": "mysql"}.get(provider.group(1))
+        stores = set(self.facts.data_stores) if self.facts is not None else set()
+        if "postgres" in stores or not stores & {"sqlite"}:
+            return "postgres"
+        return None
 
     @staticmethod
     def _is_url_for(key: str, service: str) -> bool:
