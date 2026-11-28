@@ -124,17 +124,30 @@ Every check is a pack with the same four steps, so adding a new category means a
 3. **Fix:** the Fixer patches the code.
 4. **Verify:** the Verifier reruns the proof test and a regression crawl.
 
-| Pack | What it checks | Method | Phase |
-| --- | --- | --- | --- |
-| Security | Keys leaked in the browser bundle, one user reading another's data (IDOR), API routes without auth, no rate limit, open CORS, plain-text passwords, invented or malicious packages, committed `.env` files | Static + dynamic | 0 to 1 |
-| API | Crash on bad input, missing validation, wrong status codes, no pagination, no timeouts on third-party calls, double-submit (idempotency), unverified webhooks | Dynamic | 0 to 2 |
-| Operations | No logging, monitoring, error tracking, health check, dev/prod split, tests or CI | Config | 1 |
-| Database | Missing indexes, N+1 queries, no transactions, no connection pooling, no migrations or backups | Static + stress | 2 |
-| Scale | Sessions or uploads kept on one server (breaks behind a load balancer), users before failure, missing caching | Stress | 2 |
-| Jobs and scheduling | Slow work inside requests, in-process timers, cron running once per replica, race conditions | Static + stress | 2 |
-| Cost and privacy | No per-user cap on AI spend, no way to delete user data (India's DPDP Act 2023) | Static | 3 |
+**Implemented (2026-11-29):**
 
-**Phase 0 checks:** leaked keys, IDOR, no rate limit, double-submit, crash on bad input.
+| Pack | Proven at runtime by the Tester | Configuration findings (deterministic) |
+| --- | --- | --- |
+| Security | `leaked_secret`, `idor`, `missing_auth`, `no_rate_limit`, `open_cors`, `sql_injection`, `plaintext_passwords` | `committed_env`, `secret_in_history`, `suspicious_package` (npm registry: package missing, or brand-new and barely used) |
+| API | `crash_on_bad_input`, `double_submit`, `missing_validation`, `no_pagination`, `unverified_webhook`, `error_leak` | — |
+| Operations | — | `no_health_check`, `no_logging`, `no_error_tracking`, `no_tests`, `no_ci`, `env_not_documented`, `boot_failure` |
+| Scale | `stateful_server`, `breaks_under_load`, `missing_timeout`, `dependency_failure` | — |
+| Jobs | `race_condition` | `in_process_scheduler` |
+| Database | `database_outage`, `unbounded_query` | `supabase_rls_disabled`, `firebase_open_rules`, `missing_fk_index` (Prisma), `no_migrations` |
+
+Deterministic leads (code patterns, the JavaScript the browser downloads, CORS probes) point the Tester at suspects for most runtime checks.
+
+**Test directives** let a proof test recreate the conditions it needs, every time it runs:
+
+| Directive | Effect |
+| --- | --- |
+| `# proofpr: replicas=2` | 2-4 copies of the app behind an nginx load balancer |
+| `# proofpr: dependency_delay_ms=N` | every third-party call (URLs from env vars point at the stub) answers after N ms |
+| `# proofpr: dependency_status=503` | the third party fails |
+| `# proofpr: database_down=true` | the app's database is stopped after the app starts |
+| `# proofpr: restart_between=true` | `setup` tests run, the app restarts, the rest run; `/shared` carries state between phases |
+
+**Still to do:** dev/prod config split, N+1 query counting, query plans, connection pooling, local Supabase and Firebase emulators, cost and privacy pack.
 
 **Production Readiness Score.** Each pack scores 0 to 100 from its proven findings, weighted by severity. The overall score is a weighted average of the packs; the weights are set in Phase 1.
 
