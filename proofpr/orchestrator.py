@@ -198,7 +198,10 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
 
         git(ctx.repo_dir, "add", "-A")
         full_diff = git(ctx.repo_dir, "diff", "--cached", "HEAD")
-        accept, reason = agents.run_verifier(ctx, llm, finding, full_diff, report)
+        if ctx.cfg.use_verifier:
+            accept, reason = agents.run_verifier(ctx, llm, finding, full_diff, report)
+        else:  # ablation: trust the harness checks alone
+            accept, reason = True, "verifier disabled (ablation)"
         if not accept:
             feedback = f"The Verifier rejected the fix: {reason}"
             log(f"    rejected by the Verifier: {reason[:160]}")

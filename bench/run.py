@@ -97,10 +97,10 @@ def validate(name: str) -> dict:
     return out
 
 
-def scan(name: str, max_cost: float, effort: str) -> dict:
+def scan(name: str, max_cost: float, effort: str, verifier: bool = True) -> dict:
     repo = prepare(name)
     cfg = ScanConfig(repo_url=str(repo), workdir=WORK / "scans", open_pr=False, keep_sandbox=True,
-                     max_cost_usd=max_cost, effort=effort)
+                     max_cost_usd=max_cost, effort=effort, use_verifier=verifier)
     ctx = run_scan(cfg)
     bugs = APPS[name]["bugs"]
     detected, matched = {}, set()
@@ -167,11 +167,12 @@ def main() -> None:
     ap.add_argument("--apps", default=",".join(APPS))
     ap.add_argument("--max-cost", type=float, default=5.0)
     ap.add_argument("--effort", default="high")
+    ap.add_argument("--no-verifier", action="store_true", help="Ablation: skip the Verifier agent.")
     args = ap.parse_args()
     rows = []
     for name in args.apps.split(","):
         print(f"== {name}", flush=True)
-        row = validate(name) if args.mode == "validate" else scan(name, args.max_cost, args.effort)
+        row = validate(name) if args.mode == "validate" else scan(name, args.max_cost, args.effort, not args.no_verifier)
         print(json.dumps(row, indent=2, default=str), flush=True)
         rows.append(row)
     out = BENCH / "results"

@@ -24,6 +24,7 @@ class ScanConfig:
     open_pr: bool = True
     keep_sandbox: bool = False
     packs: list[str] | None = None  # None = every available pack
+    use_verifier: bool = True  # False only for the ablation study
     # GitHub App mode: an installation token. Cloning and the PR then use it instead of the gh CLI.
     github_token: str | None = field(default=None, repr=False)
     workdir: Path = field(default_factory=lambda: Path("scans").resolve())

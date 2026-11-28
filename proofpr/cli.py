@@ -23,6 +23,8 @@ def scan(
     no_pr: bool = typer.Option(False, "--no-pr", help="Do everything except opening the PR."),
     no_fix: bool = typer.Option(False, "--no-fix", help="Only find and prove; skip fixing."),
     keep: bool = typer.Option(False, "--keep", help="Keep the sandbox containers after the scan."),
+    packs: str = typer.Option("", help="Comma-separated packs to run (default: all), e.g. security,api."),
+    no_verifier: bool = typer.Option(False, "--no-verifier", help="Ablation only: skip the independent Verifier agent."),
     workdir: Path = typer.Option(Path("scans"), help="Where scan folders are written."),
 ) -> None:
     """Scan a repo: map, boot, hunt, prove, fix, verify, open a PR."""
@@ -40,6 +42,8 @@ def scan(
         effort=effort,
         open_pr=not no_pr,
         keep_sandbox=keep,
+        packs=[p.strip() for p in packs.split(",") if p.strip()] or None,
+        use_verifier=not no_verifier,
         workdir=workdir.resolve(),
     )
     run_scan(cfg, fix=not no_fix)
