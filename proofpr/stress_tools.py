@@ -23,6 +23,15 @@ harness recreates the condition every time the test runs (including when the fix
 - `# proofpr: dependency_status=503` makes the third party fail. Use it to prove the app crashes or corrupts data
   when a dependency is down.
 
+- `# proofpr: database_down=true` stops the app's database (Postgres, MySQL, MongoDB, Redis) after the app starts.
+  Use it to prove the app crashes, hangs, or leaks internals instead of answering a clean 503 when its database is
+  unavailable. The database comes back automatically after the test.
+- `# proofpr: restart_between=true` runs the test file in two phases: tests whose names contain `setup` run first,
+  then the app process restarts (memory is wiped, files and databases survive), then the remaining tests run. Use it
+  to prove that sessions, carts, uploads or scheduled jobs kept only in memory are lost on every deploy or crash.
+  The phases run in separate processes: save what the second phase needs (cookies, tokens, ids) as a file in the
+  writable `/shared` folder.
+
 `STUB_URL` (in the test environment) is the stub itself: `GET {STUB_URL}/__proofpr/log` lists what the app sent to
 third parties, which can prove secrets or personal data leaking to them.
 

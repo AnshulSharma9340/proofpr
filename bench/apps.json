@@ -123,6 +123,15 @@
         ],
         "test": "test_no_pagination.py",
         "severity": "medium"
+      },
+      {
+        "check": "database_outage",
+        "alias": [
+          "dependency_failure",
+          "crash_on_bad_input"
+        ],
+        "test": "test_database_outage.py",
+        "severity": "high"
       }
     ],
     "advisories": [

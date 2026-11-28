@@ -1,0 +1,99 @@
+[
+  {
+    "app": "shopfast",
+    "framework": "express",
+    "advisories_found": [
+      "no_ci",
+      "no_error_tracking",
+      "no_health_check",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_health_check",
+      "no_tests",
+      "no_ci"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "double_submit",
+      "missing_auth",
+      "missing_validation",
+      "no_rate_limit",
+      "open_cors",
+      "plaintext_passwords",
+      "race_condition",
+      "stateful_server",
+      "unverified_webhook"
+    ],
+    "bugs_present": {
+      "test_race_condition.py": true,
+      "test_missing_auth.py": true,
+      "test_open_cors.py": true,
+      "test_missing_validation.py": true,
+      "test_unverified_webhook.py": true,
+      "test_rate_limit.py": true
+    },
+    "truth_verdicts": {
+      "test_race_condition.py": "failed",
+      "test_missing_auth.py": "failed",
+      "test_open_cors.py": "failed",
+      "test_missing_validation.py": "failed",
+      "test_unverified_webhook.py": "failed",
+      "test_rate_limit.py": "failed"
+    },
+    "hinted_bugs": [
+      "race_condition",
+      "missing_auth",
+      "open_cors",
+      "missing_validation",
+      "unverified_webhook",
+      "no_rate_limit"
+    ],
+    "seconds": 35.5
+  },
+  {
+    "app": "scaleboard",
+    "framework": "express",
+    "advisories_found": [
+      "env_not_documented",
+      "in_process_scheduler",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "in_process_scheduler",
+      "env_not_documented",
+      "no_tests"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "dependency_failure",
+      "double_submit",
+      "missing_timeout",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_stateful_server.py": true,
+      "test_missing_timeout.py": true,
+      "test_dependency_failure.py": true
+    },
+    "truth_verdicts": {
+      "test_stateful_server.py": "failed",
+      "test_missing_timeout.py": "failed",
+      "test_dependency_failure.py": "failed"
+    },
+    "hinted_bugs": [
+      "stateful_server",
+      "missing_timeout",
+      "dependency_failure"
+    ],
+    "seconds": 42.0
+  }
+]

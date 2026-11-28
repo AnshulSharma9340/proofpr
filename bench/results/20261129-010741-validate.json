@@ -1,0 +1,46 @@
+[
+  {
+    "app": "pgtasks",
+    "framework": "express",
+    "advisories_found": [
+      "env_not_documented",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_migrations",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_migrations",
+      "env_not_documented"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "idor",
+      "no_pagination",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "sql_injection",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_idor.py": true,
+      "test_sql_injection.py": true,
+      "test_no_pagination.py": true,
+      "test_database_outage.py": true
+    },
+    "truth_verdicts": {
+      "test_idor.py": "failed",
+      "test_sql_injection.py": "failed",
+      "test_no_pagination.py": "failed",
+      "test_database_outage.py": "failed"
+    },
+    "hinted_bugs": [
+      "idor",
+      "sql_injection",
+      "no_pagination"
+    ],
+    "seconds": 132.3
+  }
+]

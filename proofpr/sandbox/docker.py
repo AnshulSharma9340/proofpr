@@ -313,18 +313,27 @@ class Sandbox:
     def after_start_directives(self, d: dict[str, str]) -> None:
         if "dependency_delay_ms" in d or "dependency_status" in d:
             self.stub(delay_ms=int(d.get("dependency_delay_ms", 0)), status=int(d.get("dependency_status", 200)))
+        if d.get("database_down") == "true":
+            for name in self.services:
+                self.client.containers.get(f"{self.prefix}-{name}").stop(timeout=5)
 
     def reset_directives(self) -> None:
         self.stub(reset=True)
+        for name in self.services:  # bring stopped databases back
+            c = self.client.containers.get(f"{self.prefix}-{name}")
+            c.reload()
+            if c.status != "running":
+                c.start()
+                self._wait_service(name)
         if self.replicas != 1:
             self.replicas = 1
             self.fresh_app()
 
     # ---------- runner and shell ----------
 
-    def run_pytest(self, test_file: str, timeout: int = 180) -> tuple[int, str]:
+    def run_pytest(self, test_file: str, timeout: int = 180, extra: list[str] | None = None) -> tuple[int, str]:
         """Run one proof/smoke test file in the runner container. Returns (exit code, output)."""
-        command = ["pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rA", f"/proofs/{test_file}"]
+        command = ["pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rA", *(extra or []), f"/proofs/{test_file}"]
         return self._runner(command, timeout)
 
     def load_test(self, method: str, path: str, body: str, headers: dict, steps: str, seconds: float) -> list[dict]:
@@ -337,12 +346,22 @@ class Sandbox:
             return [{"error": output[-2000:]}]
 
     def _runner(self, command: list[str], timeout: int) -> tuple[int, str]:
+        shared = self.evidence_dir / "shared"  # lets the two phases of a restart_between test share state
+        shared.mkdir(exist_ok=True)
         return self._run_container(
             RUNNER_IMAGE, command, network=self.network.name,
             environment={"BASE_URL": self.internal_url, "STUB_URL": "http://proofpr-stub:8080"},
-            mounts=[Mount(target="/proofs", source=str(self.proofs_dir), type="bind", read_only=True)],
+            mounts=[Mount(target="/proofs", source=str(self.proofs_dir), type="bind", read_only=True),
+                    Mount(target="/shared", source=str(shared), type="bind", read_only=False)],
             timeout=timeout,
         )
+
+    def clear_shared(self) -> None:
+        shared = self.evidence_dir / "shared"
+        if shared.exists():
+            for p in shared.iterdir():
+                if p.is_file():
+                    p.unlink()
 
     def run_shell(self, command: str, timeout: int = 120) -> tuple[int, str]:
         """Run a shell command against the repo in a throwaway container with no network."""

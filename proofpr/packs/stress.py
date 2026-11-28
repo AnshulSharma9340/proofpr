@@ -37,6 +37,11 @@ JOBS_CHECKS = [
 ]
 
 DB_CHECKS = [
+    Check("database_outage", "database", "A database outage crashes the app",
+          "Use `# proofpr: database_down=true`. Call endpoints that read or write data and prove the server crashes "
+          "(connection refused afterwards), hangs past 10 seconds, or returns a stack trace, instead of a clean 503 "
+          "while staying up. Check `/health` or `/` afterwards to show whether the process survived.",
+          "high"),
     Check("unbounded_query", "database", "A request loads far too much data",
           "Create a few hundred records, then prove an endpoint returns or processes all of them for one request, "
           "or gets clearly slower as data grows (time it at 10 vs 300 records).",
@@ -106,8 +111,14 @@ class DatabasePack(Pack):
 
     def hints(self, facts, probe: Probe) -> list[Hint]:
         hints = []
+        express4 = str(facts.deps.get("express", "")).lstrip("^~").startswith("4")
         for rel in facts.code_files():
             text = facts.read(rel)
+            async_handlers = len(re.findall(r"async\s*\(\s*req\s*,\s*res", text))
+            catches = len(re.findall(r"\bcatch\s*\(|\.catch\(", text))
+            if facts.data_stores and express4 and async_handlers > catches and "express-async-errors" not in text:
+                hints.append(Hint("database_outage", rel,
+                                  "async Express 4 handlers with no try/catch: one failed query is an unhandled rejection that kills the process"))
             m = ORM_IN_LOOP.search(text)
             if m:
                 line = text[: m.start()].count("\n") + 1

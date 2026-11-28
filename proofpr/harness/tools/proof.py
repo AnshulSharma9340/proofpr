@@ -50,7 +50,16 @@ def run_test(ctx: ScanContext, name: str) -> tuple[str, str]:
         if not sb.fresh_app():
             raise ToolError("The app did not start. Check get_app_logs.")
         sb.after_start_directives(directives)
-        code, output = sb.run_pytest(file)
+        if directives.get("restart_between") == "true":
+            # Two phases: tests named *setup* run first, then the app restarts, then the rest run.
+            sb.clear_shared()
+            code1, out1 = sb.run_pytest(file, extra=["-k", "setup"])
+            sb.restart_app()
+            code2, out2 = sb.run_pytest(file, extra=["-k", "not setup"])
+            code = code1 if code1 not in (0, 5) else code2
+            output = f"--- before the restart ---\n{out1}\n--- after the restart ---\n{out2}"
+        else:
+            code, output = sb.run_pytest(file)
         if sb.ensure_running():
             output += "\n[harness] The app process crashed during this test (crash log saved)."
     finally:
