@@ -34,13 +34,16 @@ python -m venv .venv
 | --- | --- | --- |
 | `python -m proofpr doctor` | Checks Docker, git, gh, Playwright and the key | — |
 | `python -m proofpr demo` | Offline demo: a scripted replay of a full scan of the bundled demo app (real Docker, tests and git) | No |
-| `python -m proofpr scan <github-url>` | Full scan; opens a PR. Options: `--max-cost 10`, `--retries 3`, `--effort high` (`max` = deep mode), `--no-pr`, `--no-fix` | Yes |
+| `python -m proofpr scan <github-url>` | Full scan; opens a PR. Options: `--via api|cli`, `--max-cost 10`, `--retries 3`, `--effort high` (`max` = deep mode), `--no-pr`, `--no-fix` | API key or the claude CLI |
 | `python -m proofpr serve` | Dashboard, scan queue and GitHub webhooks at http://127.0.0.1:8765 | For scans |
 | `python -m bench.run validate` | Checks every planted benchmark bug is real, and what deterministic checks catch | No |
 | `python -m bench.run scan` | Benchmark scans, scored against independent truth tests | Yes |
 | `python -m study.baselines static --apps` | Semgrep + Gitleaks baseline on the benchmark | No |
 
-Set the key once (PowerShell or cmd): `setx ANTHROPIC_API_KEY "<your key>"`, then open a new terminal.
+**Model backend.** ProofPR runs its agents either through the Anthropic API or through the Claude Code CLI:
+
+- **API key:** `setx ANTHROPIC_API_KEY "<your key>"`, then open a new terminal.
+- **No key: the Claude Code CLI bridge** (`--via cli`, chosen automatically when no key is set). Each agent turn is a `claude -p` call on the user's logged-in Claude Code. It returns structured tool calls (`--json-schema`) on a resumed session, and our harness runs them in the sandbox. The CLI runs with no built-in tools (`--tools ""`), in safe mode, with no MCP servers and in an empty folder, so it can only think and answer.
 
 Build the dashboard once: `cd dashboard && npm install && npm run build`.
 
@@ -69,6 +72,7 @@ Build the dashboard once: `cd dashboard && npm install && npm run build`.
 ## Tests
 
 ```bash
-python -m pytest -m "not docker"   # fast: harness, packs, server, mock-API wire test
+python -m pytest                  # fast: harness, packs, server, mock-API wire test
 python -m pytest -m docker         # end-to-end scan in Docker with a scripted model
+python -m pytest -m cli            # the Claude Code CLI bridge against the real CLI
 ```
