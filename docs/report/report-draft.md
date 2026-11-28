@@ -86,7 +86,14 @@ The full design, with diagrams, is in [ARCHITECTURE.md](../ARCHITECTURE.md). In 
 | Benchmark and study tooling | Python | 1,055 lines; 7 benchmark apps (681 lines of app code) |
 | Tests | pytest | 677 lines: 30 unit and wire tests (mock Messages API, multi-turn), plus an end-to-end scan in Docker with a scripted model |
 
-**[TODO: dashboard screenshots — run `python -m proofpr demo` twice, then `python -m proofpr serve`.]**
+Dashboard screenshots from the real demo scan:
+
+| Screenshot | What it shows |
+| --- | --- |
+| ![Scan overview](img/scan-overview.png) | Readiness score 58 → 91, pack scores, a finding with the fixer's plain-English summary |
+| ![Proof](img/scan-proof.png) | The proof: the test's failing output before the fix and passing output after |
+| ![Agent timeline](img/agent-timeline.png) | Every agent with its cost, and every model call and tool call in order |
+| ![Configuration](img/configuration.png) | Configuration findings proven from the repository itself |
 
 ---
 
@@ -188,7 +195,8 @@ They missed:
 | Proven problems | 10: the 5 planted bugs plus 5 genuine extra issues (plain-text passwords, negative quantities, stack traces in error pages, sessions lost behind a load balancer, no paging) |
 | Fixed and verified | 8, including all 5 planted bugs |
 | Production Readiness Score | 58 → 88 |
-| Time and model calls | 34 minutes, 120 calls |
+| Time and model calls | 34 minutes and 120 calls for the first pass, plus a 12-minute resume |
+| Cost | $20.65 at API list prices for both runs (it ran on a Claude subscription via the CLI) |
 
 Notable behaviour:
 
