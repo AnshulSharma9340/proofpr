@@ -11,20 +11,20 @@ Finish the academic side (report, paper, presentation) and the startup side (ope
 ## Tasks
 
 ### Report and paper
-- [ ] Report chapters: problem, related work (competitors and research), architecture, harness design, checker packs, evaluation, results, limitations, future work
+- [x] Report chapters drafted in docs/report/report-draft.md (results sections wait for API runs)
 - [ ] Paper version of the study if the guide wants one; pick the venue with the guide
-- [ ] Architecture and flow diagrams from ARCHITECTURE.md
+- [x] Architecture and flow diagrams from ARCHITECTURE.md
 
 ### Presentation and demo
-- [ ] Slides: problem, demo, how proof works, results, market
-- [ ] Live demo script: paste a repo link, show the PR with proof
+- [ ] Slides: problem, demo, how proof works, results, market (outline in docs/presentation.md)
+- [x] Live demo script: paste a repo link, show the PR with proof
 - [ ] Backup video of the demo in case the network fails
-- [ ] Answers ready for "how is this different from Copilot, CodeRabbit and Devin?"
+- [x] Answers ready for "how is this different from Copilot, CodeRabbit and Devin?"
 
 ### Open source
 - [ ] Choose a licence
-- [ ] Clean README with a 2-minute quick start
-- [ ] Contribution guide for new checker packs
+- [x] Clean README with a 2-minute quick start
+- [x] Contribution guide for new checker packs
 
 ### Public launch
 - [ ] Publish the study post (aggregate numbers only) on r/vibecoding, r/lovable, X, Hacker News and Indie Hackers

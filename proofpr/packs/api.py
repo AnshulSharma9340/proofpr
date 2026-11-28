@@ -34,6 +34,8 @@ CHECKS = [
           "low"),
 ]
 
+NUMERIC_INPUT = re.compile(r"(Number|parseInt|parseFloat)\(\s*[\w.]*(quantity|qty|amount|price|count|total|units|seats)\w*", re.I)
+RANGE_CHECK = re.compile(r"(quantity|qty|amount|price|count|total|units|seats)\w*\s*(<=?|>=?)\s*0|Number\.isInteger|\.min\(|\.positive\(|\.int\(", re.I)
 TIMEOUT_HINT = re.compile(r"\b(fetch|axios\.(get|post|put|patch|delete)|axios)\(")
 TIMEOUT_OK = re.compile(r"timeout|AbortSignal|AbortController|signal\s*:")
 WEBHOOK_VERIFY = re.compile(r"constructEvent|timingSafeEqual|verifySignature|svix|webhook-signature|x-hub-signature|createHmac")
@@ -57,6 +59,9 @@ class ApiPack(Pack):
         for rel, n, line in facts.grep(r"\.(findMany|find|findAll)\(\s*\)|\.from\(['\"]\w+['\"]\)\.select\(|SELECT\s+\*?[\w\s,.*]*\s+FROM\s", limit=40):
             if not re.search(r"LIMIT|\.limit\(|take:|\.range\(|per_page|pageSize|COUNT\(", line, re.I):
                 hints.append(Hint("no_pagination", f"{rel}:{n}", f"query with no limit: {line}"))
+        for rel, n, line in facts.grep(NUMERIC_INPUT, limit=20):
+            if not RANGE_CHECK.search(facts.read(rel)):
+                hints.append(Hint("missing_validation", f"{rel}:{n}", f"numeric input with no range check: {line}"))
         for rel, n, line in facts.grep(r"(req\.body|req\.query|req\.params)\.[a-zA-Z_]+\.(trim|toLowerCase|toUpperCase|slice|split|length|map)", limit=30):
             hints.append(Hint("crash_on_bad_input", f"{rel}:{n}", f"uses an input field without checking it exists: {line}"))
         for rel in facts.code_files():

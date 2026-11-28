@@ -11,8 +11,8 @@ Measure how well ProofPR works on real vibe-coded apps. This becomes the results
 ## Tasks
 
 ### Dataset
-- [ ] Find 100 public vibe-coded JavaScript repos (GitHub search for Lovable, Bolt, v0 and similar markers in READMEs and configs)
-- [ ] Keep only repos whose licence allows running the code; record the commit used
+- [ ] Find 100 public vibe-coded JavaScript repos (discovery done: 288 candidates, 50 permissive-licence app repos in study/repos.draft.csv)
+- [x] Keep only repos whose licence allows running the code (commit recording happens in each scan record)
 - [ ] Freeze the list in `study/repos.csv`
 
 ### Runs
@@ -25,9 +25,9 @@ Measure how well ProofPR works on real vibe-coded apps. This becomes the results
 - [ ] Settle disagreements together; record the agreement rate
 
 ### Baselines and ablation
-- [ ] Static baseline: Semgrep plus Gitleaks on the same repos
-- [ ] LLM-only baseline: a reviewer with no runtime proof
-- [ ] Ablation: ProofPR without the Verifier
+- [x] Static baseline: Semgrep plus Gitleaks (run on the benchmark: 2/18; study repos pending)
+- [ ] LLM-only baseline: a reviewer with no runtime proof (code ready; needs the API key)
+- [ ] Ablation: ProofPR without the Verifier (`--no-verifier` ready; needs the API key)
 
 ### Results
 - [ ] Compute recall (seeded benchmark), precision, proof rate, fix rate, regression rate, boot rate, cost and time

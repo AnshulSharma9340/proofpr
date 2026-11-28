@@ -11,29 +11,29 @@ Turn the CLI into something a vibe coder can use with two clicks: install a GitH
 ## Tasks
 
 ### GitHub App
-- [ ] Register the app with the smallest permissions: contents (write), pull requests (write), metadata (read)
-- [ ] Webhooks: installation, push, pull request
-- [ ] Scan on install and on every push to the default branch
+- [ ] Register the app with the smallest permissions (needs the owner's GitHub account; manifest and steps ready in docs/github-app.md)
+- [x] Webhooks: installation, installation_repositories, push (pull_request not needed yet)
+- [x] Scan on install and on every push to the default branch
 - [ ] Diff-aware rescans: rerun only the checks touched by the changed files when possible
 
 ### Backend
-- [ ] FastAPI service for webhooks, scans and results
-- [ ] Job queue (Redis plus a worker library) so scans run in the background
+- [x] FastAPI service for webhooks, scans and results
+- [x] Job queue so scans run in the background (SQLite-backed, one worker; Redis when there are several machines)
 - [ ] Worker machine with Docker for the sandboxes
 - [ ] Move the store to Postgres and evidence files to object storage
 
 ### Dashboard (React)
 - [ ] Sign in with GitHub
-- [ ] Repo list with the latest Production Readiness Score
-- [ ] Scan page: findings, screenshots, logs, proof tests, PR links
-- [ ] Trace viewer: replay what each agent did, step by step
+- [x] Repo list with the latest Production Readiness Score
+- [x] Scan page: findings, screenshots, logs, proof tests, PR links
+- [x] Trace viewer: replay what each agent did, step by step
 - [ ] Score trend over time
 
 ### Product basics
-- [ ] Free vs paid flag: free shows the top 3 proven issues, paid opens the fix PRs
-- [ ] Per-repo settings: spending cap, retries, deep mode, packs on or off
+- [x] Free vs paid flag: free shows the top 3 proven issues, paid opens the fix PRs
+- [x] Per-repo settings: spending cap, retries, deep mode, packs on or off (API; no settings screen yet)
 - [ ] Optional auto-merge for low-risk fixes, off by default
-- [ ] Privacy policy and data deletion (DPDP Act 2023)
+- [ ] Privacy policy and data deletion (DPDP Act 2023): deletion done (API + dashboard); policy text not yet
 
 ## Deliverables
 

@@ -65,6 +65,12 @@ class ScalePack(Pack):
                 text = facts.read(rel)
                 if not re.search(r"timeout|AbortSignal|signal\s*:", text):
                     hints.append(Hint("missing_timeout", f"{rel}:{n}", f"outgoing call without a timeout: {line}"))
+                ignored = re.match(r"\s*await\s+(fetch|axios\.\w+)\(", line)  # result not even assigned
+                assigned = re.match(r"\s*(?:const|let|var)\s+(\w+)\s*=\s*await\s+fetch\(", line)
+                unchecked = assigned and not re.search(rf"\b{assigned.group(1)}\.(ok|status)\b", text)
+                if ignored or unchecked:
+                    hints.append(Hint("dependency_failure", f"{rel}:{n}",
+                                      f"third-party response is never checked (a 4xx/5xx counts as success): {line}"))
         return hints[:30]
 
 

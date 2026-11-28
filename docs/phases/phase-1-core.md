@@ -11,50 +11,50 @@ Turn the one-night demo into a solid, extensible core: a real pack interface, th
 ## Tasks
 
 ### Pack interface
-- [ ] `packs/base.py`: `detect`, `prove`, `fix_hint`, `verify` for every pack
-- [ ] Pack registry and per-pack settings (on/off, severity overrides)
-- [ ] Move the 5 Phase 0 checks into packs
+- [x] `packs/base.py`: every pack gives Tester guidance (prove), deterministic leads (detect) and configuration findings; fix and verify are shared by the harness
+- [x] Pack registry and per-pack on/off (`--packs`); severity overrides not yet
+- [x] Move the 5 Phase 0 checks into packs
 
 ### Security pack (complete)
-- [ ] Keys leaked in the browser bundle
-- [ ] IDOR with two test users
-- [ ] API routes without auth
-- [ ] No rate limit on login, signup and AI endpoints
-- [ ] Open CORS
-- [ ] Plain-text passwords in the database
-- [ ] Invented or malicious packages: check each dependency exists, is old enough and has real downloads
-- [ ] Committed `.env` files and secrets in git history
+- [x] Keys leaked in the browser bundle
+- [x] IDOR with two test users
+- [x] API routes without auth
+- [x] No rate limit on login, signup and AI endpoints
+- [x] Open CORS
+- [x] Plain-text passwords in the database
+- [x] Invented or malicious packages: check each dependency exists, is old enough and has real downloads
+- [x] Committed `.env` files and secrets in git history
 
 ### API pack
-- [ ] Crash on bad input (fuzzed bodies, wrong types, huge payloads)
-- [ ] Missing validation and wrong status codes
-- [ ] No pagination on list endpoints
-- [ ] Double-submit on create and payment endpoints
-- [ ] Unverified webhooks (fake "payment succeeded" accepted)
+- [x] Crash on bad input (fuzzed bodies, wrong types, huge payloads)
+- [x] Missing validation and wrong status codes
+- [x] No pagination on list endpoints
+- [x] Double-submit on create and payment endpoints
+- [x] Unverified webhooks (fake "payment succeeded" accepted)
 
 ### Operations pack (config checks)
-- [ ] Logging, error tracking and monitoring present
-- [ ] Health check endpoint
-- [ ] Dev/prod split in config
-- [ ] Tests and CI present
+- [x] Logging, error tracking and monitoring present
+- [x] Health check endpoint
+- [ ] Dev/prod split in config (not yet; `env_not_documented` covers part of it)
+- [x] Tests and CI present
 
 ### Mapper v2
-- [ ] Recognise Next.js, Vite + React and Express apps
-- [ ] Infer required env vars and generate fake values
-- [ ] Local Postgres container when the app needs a database
+- [x] Recognise Next.js, Vite + React and Express apps
+- [x] Infer required env vars and generate fake values
+- [x] Local Postgres container when the app needs a database
 
 ### Scoring v1
-- [ ] Severity levels and weights per pack
-- [ ] Per-pack score and overall Production Readiness Score in the PR
+- [x] Severity levels and weights per pack
+- [x] Per-pack score and overall Production Readiness Score in the PR
 
 ### Seeded benchmark
-- [ ] At least 10 small apps across the supported stacks, each with planted bugs and a ground-truth file
-- [ ] `benchmark/run.py`: scans every app and reports recall, proof rate, fix rate, regression rate, cost and time
+- [ ] At least 10 small apps across the supported stacks, each with planted bugs and a ground-truth file (6 done: 18 planted bugs + 1 control app)
+- [x] `bench/run.py`: validate and scan modes; reports recall, oracle fix rate (independent truth tests), unmatched findings, cost (proof rate and regression rate not yet)
 
 ### Reliability
-- [ ] Retries on API errors and rate limits
+- [x] Retries on API errors and rate limits
 - [ ] Resume a crashed scan from its last finished step
-- [ ] Unit tests for tools, guardrails, store and scoring
+- [x] Unit tests for tools, guardrails, store and scoring
 
 ## Deliverables
 

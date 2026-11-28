@@ -45,47 +45,47 @@ The keys planted in the demo app are fake. The app gets a `Dockerfile` and a `/h
 ## Tasks
 
 ### 0.1 Setup (20 min)
-- [ ] Create the `proofpr/` package layout from ARCHITECTURE.md section 7
-- [ ] Create a virtual environment; install `anthropic`, `docker`, `playwright`, `typer`, `httpx`, `pytest`
-- [ ] Run `playwright install chromium`
-- [ ] Check that Docker is running and `ANTHROPIC_API_KEY` is set; fail with a clear message if not
-- [ ] `git init`, `.gitignore` (venv, `.env`, scan folders)
+- [x] Create the `proofpr/` package layout from ARCHITECTURE.md section 7
+- [x] Create a virtual environment; install `anthropic`, `docker`, `playwright`, `typer`, `httpx`, `pytest`
+- [x] Run `playwright install chromium`
+- [x] Check that Docker is running and `ANTHROPIC_API_KEY` is set; fail with a clear message if not
+- [x] `git init`, `.gitignore` (venv, `.env`, scan folders)
 
 ### 0.2 Demo app (30 min)
-- [ ] Build the app with the 5 planted bugs
-- [ ] Add the `Dockerfile` and `/health`
-- [ ] Push it to GitHub as `proofpr-demo-app`
+- [x] Build the app with the 5 planted bugs
+- [x] Add the `Dockerfile` and `/health`
+- [x] Push it to GitHub as `proofpr-demo-app`
 
 ### 0.3 Sandbox (1 h) — `sandbox/docker.py`
-- [ ] Clone the target repo into a per-scan work folder
-- [ ] Build the image (use the repo's `Dockerfile`, or generate one for Node)
-- [ ] Create a per-scan Docker network; run the app with CPU and memory limits, no privileged mode
-- [ ] Wait for `/health` (or `/`) to answer, with a timeout; capture logs on failure
-- [ ] Start a runner container (Python + Playwright) on the same network for proof tests
-- [ ] Tear down containers, network and image at the end
+- [x] Clone the target repo into a per-scan work folder
+- [x] Build the image (use the repo's `Dockerfile`, or generate one for Node)
+- [x] Create a per-scan Docker network; run the app with CPU and memory limits, no privileged mode
+- [x] Wait for `/health` (or `/`) to answer, with a timeout; capture logs on failure
+- [x] Start a runner container (Python + Playwright) on the same network for proof tests
+- [x] Tear down containers, network and image at the end
 
 ### 0.4 Harness core (1 h) — `harness/`
-- [ ] `loop.py`: agent loop on the Messages API with tool use, streaming, adaptive thinking, effort high
-- [ ] Tool registry with JSON schemas: `run_shell`, `read_file`, `search_code`, `edit_file`, `http_request`, `write_proof_test`, `run_proof_test`
-- [ ] Guardrails: spending cap per scan, loop detector, tools always routed to the scan's containers
-- [ ] `trace.py`: one JSONL line per model call and tool call (time, tokens, cost)
+- [x] `loop.py`: agent loop on the Messages API with tool use, streaming, adaptive thinking, effort high
+- [x] Tool registry with JSON schemas: `run_shell`, `read_file`, `search_code`, `edit_file`, `http_request`, `write_proof_test`, `run_proof_test`
+- [x] Guardrails: spending cap per scan, loop detector, tools always routed to the scan's containers
+- [x] `trace.py`: one JSONL line per model call and tool call (time, tokens, cost)
 
 ### 0.5 Hunters and checks (1.5 h)
-- [ ] Mapper: list routes, pages and env vars from the code; write the app map
-- [ ] Explorer: Playwright crawl of every page; console errors, failed requests, screenshots
-- [ ] Attacker: run the 5 checks against the running app; for each suspect, write a proof test and run it
-- [ ] Record findings as suspected, then proven or dropped
+- [x] Mapper: list routes, pages and env vars from the code; write the app map
+- [x] Explorer: Playwright crawl of every page; console errors, failed requests, screenshots
+- [x] Attacker: run the 5 checks against the running app; for each suspect, write a proof test and run it
+- [x] Record findings as suspected, then proven or dropped
 
 ### 0.6 Fix and verify (1 h)
-- [ ] Fixer: smallest patch per proven finding, inside the container's copy of the repo
-- [ ] Rebuild and restart the app after each patch
-- [ ] Verifier (separate context): rerun the proof test and the Explorer crawl; accept or reject
-- [ ] Retry rejected fixes up to the scan's retry setting (default 3); then mark as not fixed
+- [x] Fixer: smallest patch per proven finding, inside the container's copy of the repo
+- [x] Rebuild and restart the app after each patch
+- [x] Verifier (separate context): rerun the proof test and the Explorer crawl; accept or reject
+- [x] Retry rejected fixes up to the scan's retry setting (default 3); then mark as not fixed
 
 ### 0.7 Publisher (30 min) — `publisher.py`
-- [ ] Create the branch `proofpr/scan-<id>`, one commit per accepted fix
-- [ ] Push and open the PR with `gh pr create`
-- [ ] PR body: score, a table of findings, and for each fix a plain-English explanation, the failing output before and the passing output after
+- [x] Create the branch `proofpr/scan-<id>`, one commit per accepted fix
+- [x] Push and open the PR with `gh pr create`
+- [x] PR body: score, a table of findings, and for each fix a plain-English explanation, the failing output before and the passing output after
 
 ### 0.8 End to end (1 h)
 - [ ] Run `proofpr scan <demo-repo-url>` and fix whatever breaks
