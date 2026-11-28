@@ -217,7 +217,7 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
         dropped = [p for p in git(ctx.repo_dir, "clean", "-ndX").replace("Would remove ", "").split("\n")
                    if p and p != ".proofpr.Dockerfile"]
         git(ctx.repo_dir, "clean", "-qfdX")
-        diff = git(ctx.repo_dir, "diff", "HEAD")
+        diff = git(ctx.repo_dir, "diff", "--no-ext-diff", "HEAD")
         untracked = git(ctx.repo_dir, "ls-files", "--others", "--exclude-standard")
         if not diff and not untracked:
             feedback = f"No change was made (the fixer ended with status {result.status}). {result.detail[:500]}"
@@ -233,7 +233,7 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
             continue
 
         git(ctx.repo_dir, "add", "-A")
-        full_diff = git(ctx.repo_dir, "diff", "--cached", "HEAD")
+        full_diff = git(ctx.repo_dir, "diff", "--no-ext-diff", "--cached", "HEAD")
         if ctx.cfg.use_verifier:
             accept, reason = agents.run_verifier(ctx, llm, finding, full_diff, report)
         else:  # ablation: trust the harness checks alone
@@ -245,7 +245,7 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
             continue
 
         finding.fix_summary = result.result if isinstance(result.result, str) else "See the diff."
-        changed = git(ctx.repo_dir, "diff", "--cached", "--name-only", "HEAD").split("\n")
+        changed = git(ctx.repo_dir, "diff", "--no-ext-diff", "--cached", "--name-only", "HEAD").split("\n")
         if "package.json" in changed and (ctx.repo_dir / "package-lock.json").exists():
             code, out = ctx.sandbox.refresh_lockfile()
             if code != 0:

@@ -172,6 +172,27 @@ def test_git_auth_never_puts_the_token_in_a_url(tmp_path: Path):
     assert "ghs_secret123" not in str(e.value)
 
 
+def test_hardened_git_still_works_on_a_real_repo(tmp_path: Path):
+    import subprocess
+    from proofpr.publisher import git
+    (tmp_path / "a.txt").write_text("one\n")
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init")
+    (tmp_path / "a.txt").write_text("two\n")
+    hook = tmp_path / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")  # a planted hook must not run
+    hook.chmod(0o755)
+    assert "+two" in git(tmp_path, "diff", "--no-ext-diff", "HEAD")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
+    assert "change" in subprocess.run(["git", "log", "--oneline"], cwd=tmp_path, capture_output=True, text=True).stdout
+    (tmp_path / "ignored.log").write_text("x")
+    (tmp_path / ".gitignore").write_text("*.log\n")
+    git(tmp_path, "clean", "-qfdX")
+    assert not (tmp_path / "ignored.log").exists()
+
+
 def test_npm_alias_target():
     from proofpr.packs.npm import _judge, alias_target
     assert alias_target("npm:@scope/pkg@^1.2") == "@scope/pkg"

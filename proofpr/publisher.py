@@ -13,7 +13,7 @@ MAX_PR_BODY = 60_000
 
 
 # Host-side git never runs anything the scanned repo (or an agent) could have configured.
-SAFE_GIT = ["-c", "core.hooksPath=/proofpr-no-hooks", "-c", "core.fsmonitor=false", "-c", "diff.external=",
+SAFE_GIT = ["-c", "core.hooksPath=/proofpr-no-hooks", "-c", "core.fsmonitor=false",
             "-c", "core.pager=cat", "-c", "credential.interactive=never"]
 
 
