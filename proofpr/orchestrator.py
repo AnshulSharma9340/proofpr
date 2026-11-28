@@ -205,8 +205,10 @@ def save_checkpoint(ctx: ScanContext, stage: str) -> None:
     (ctx.root / CHECKPOINT).write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
 
 
-def resume_scan(root: Path, llm=None, github_token: str | None = None, fix: bool = True) -> ScanContext:
-    """Continue a scan from its checkpoint: rebuild the sandbox and fix the findings still pending."""
+def resume_scan(root: Path, llm=None, github_token: str | None = None, fix: bool = True,
+                retry_unfixed: bool = False) -> ScanContext:
+    """Continue a scan from its checkpoint: rebuild the sandbox and fix the findings still pending
+    (and, with retry_unfixed, the ones earlier attempts gave up on)."""
     from .packs import Hint
     started = time.time()
     data = json.loads((root / CHECKPOINT).read_text(encoding="utf-8"))
@@ -215,6 +217,10 @@ def resume_scan(root: Path, llm=None, github_token: str | None = None, fix: bool
                       evidence_dir=root / "evidence", trace=Trace(root / "trace.jsonl"))
     ctx.app_map, ctx.smoke_tests, ctx.notes = data["app_map"], data["smoke_tests"], data["notes"]
     ctx.findings = [Finding(**f) for f in data["findings"]]
+    if retry_unfixed:
+        for f in ctx.findings:
+            if f.status == "unfixed":
+                f.status, f.attempts = "proven", 0
     ctx.hints = [Hint(**h) for h in data["hints"]]
     ctx.advisories = [Advisory(**a) for a in data["advisories"]]
     ctx.branch, ctx.default_branch, ctx.commit_sha = data["branch"], data["default_branch"], data["commit_sha"]

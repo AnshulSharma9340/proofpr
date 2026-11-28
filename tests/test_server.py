@@ -137,6 +137,27 @@ def test_worker_runs_jobs(client):
     assert job["status"] == "done" and job["scan_id"] == "scan-x"
 
 
+def test_open_pull_request_creates_or_updates():
+    import httpx
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path))
+        if request.method == "GET":
+            prs = [{"number": 7, "html_url": "https://github.com/me/app/pull/7"}] if handler.exists else []
+            return httpx.Response(200, json=prs)
+        if request.method == "PATCH":
+            return httpx.Response(200, json={})
+        return httpx.Response(201, json={"html_url": "https://github.com/me/app/pull/8"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    handler.exists = False
+    assert github_app.open_pull_request("me/app", "tok", "proofpr/scan-1", "main", "t", "b", client) == "https://github.com/me/app/pull/8"
+    handler.exists = True
+    assert github_app.open_pull_request("me/app", "tok", "proofpr/scan-1", "main", "t", "b2", client) == "https://github.com/me/app/pull/7"
+    assert ("PATCH", "/repos/me/app/pulls/7") in calls
+
+
 def test_github_app_jwt():
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()

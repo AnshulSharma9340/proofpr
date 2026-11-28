@@ -55,8 +55,16 @@ def installation_token(installation_id: int, client: httpx.Client | None = None)
 
 def open_pull_request(owner_repo: str, token: str, head: str, base: str, title: str, body: str,
                       client: httpx.Client | None = None) -> str:
+    """Open the PR, or update the open one for this branch (a resumed scan adds commits to it)."""
     c = client or httpx.Client(timeout=30)
-    r = c.post(f"{API}/repos/{owner_repo}/pulls", headers={**HEADERS, "Authorization": f"Bearer {token}"},
+    auth = {**HEADERS, "Authorization": f"Bearer {token}"}
+    owner = owner_repo.split("/")[0]
+    existing = c.get(f"{API}/repos/{owner_repo}/pulls", headers=auth, params={"head": f"{owner}:{head}", "state": "open"})
+    if existing.status_code == 200 and existing.json():
+        pr = existing.json()[0]
+        c.patch(f"{API}/repos/{owner_repo}/pulls/{pr['number']}", headers=auth, json={"title": title, "body": body}).raise_for_status()
+        return pr["html_url"]
+    r = c.post(f"{API}/repos/{owner_repo}/pulls", headers=auth,
                json={"title": title, "head": head, "base": base, "body": body, "maintainer_can_modify": True})
     r.raise_for_status()
     return r.json()["html_url"]

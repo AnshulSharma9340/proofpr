@@ -68,6 +68,7 @@ def account_token(login: str) -> str:
 def resume(
     scan_id: str = typer.Argument(..., help="The scan folder name, e.g. 20261129-014917-c4ea."),
     github_account: str = typer.Option("", help="gh account to push and open the PR as."),
+    retry_unfixed: bool = typer.Option(False, "--retry-unfixed", help="Also retry findings earlier attempts gave up on."),
     workdir: Path = typer.Option(Path("scans")),
 ) -> None:
     """Continue an interrupted scan from its checkpoint (after the Tester): finish the fixes and publish."""
@@ -77,7 +78,7 @@ def resume(
     if not (root / CHECKPOINT).exists():
         typer.secho(f"No checkpoint in {root}: the scan stopped before its Tester finished. Start a new scan.", fg="red")
         raise typer.Exit(1)
-    resume_scan(root, github_token=account_token(github_account) if github_account else None)
+    resume_scan(root, github_token=account_token(github_account) if github_account else None, retry_unfixed=retry_unfixed)
 
 
 @app.command()

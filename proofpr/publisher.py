@@ -155,6 +155,13 @@ def open_pr(ctx: ScanContext, title: str, body: str) -> str:
                                  ctx.default_branch, title, body)
     body_file = ctx.root / "pr_body.md"
     body_file.write_text(body, encoding="utf-8")
+    repo = owner_repo(ctx.cfg.repo_url)
+    existing = subprocess.run(["gh", "pr", "view", ctx.branch, "--repo", repo, "--json", "url,state", "--jq", "select(.state==\"OPEN\") | .url"],
+                              capture_output=True, text=True, encoding="utf-8")
+    if existing.returncode == 0 and existing.stdout.strip():  # a resumed scan: update the open PR
+        subprocess.run(["gh", "pr", "edit", ctx.branch, "--repo", repo, "--title", title, "--body-file", str(body_file)],
+                       capture_output=True, text=True, encoding="utf-8")
+        return existing.stdout.strip()
     out = subprocess.run(
         ["gh", "pr", "create", "--repo", owner_repo(ctx.cfg.repo_url), "--base", ctx.default_branch,
          "--head", ctx.branch, "--title", title, "--body-file", str(body_file)],
