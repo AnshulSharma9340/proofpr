@@ -12,15 +12,31 @@ from .context import Finding, ScanContext
 MAX_PR_BODY = 60_000
 
 
-def git(repo: Path, *args: str) -> str:
-    out = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")
+# Host-side git never runs anything the scanned repo (or an agent) could have configured.
+SAFE_GIT = ["-c", "core.hooksPath=/proofpr-no-hooks", "-c", "core.fsmonitor=false", "-c", "diff.external=",
+            "-c", "core.pager=cat", "-c", "credential.interactive=never"]
+
+
+def git(repo: Path, *args: str, token: str | None = None) -> str:
+    extra = auth_header(token) if token else []
+    out = subprocess.run(["git", *SAFE_GIT, *extra, *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")
     if out.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {out.stderr.strip()}")
+        err = out.stderr.strip()
+        if token:
+            err = err.replace(token, "***")
+        raise RuntimeError(f"git {' '.join(args)} failed: {err}")
     return out.stdout.strip()
 
 
+def auth_header(token: str) -> list[str]:
+    """GitHub auth for one git command, passed as a header: the token is never written to .git/config."""
+    import base64
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
+
+
 def owner_repo(url: str) -> str:
-    m = re.search(r"github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?/?$", url)
+    m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url)
     if not m:
         raise ValueError(f"Not a GitHub repo URL: {url}")
     return m.group(1)
@@ -124,11 +140,7 @@ def _finding_section(f: Finding, fixed: bool) -> list[str]:
 
 
 def open_pr(ctx: ScanContext, title: str, body: str) -> str:
-    try:
-        git(ctx.repo_dir, "push", "-u", "origin", ctx.branch)
-    except RuntimeError as e:
-        token = ctx.cfg.github_token
-        raise RuntimeError(str(e).replace(token, "***") if token else str(e)) from None
+    git(ctx.repo_dir, "push", "-u", "origin", ctx.branch, token=ctx.cfg.github_token)
     if ctx.cfg.github_token:  # GitHub App mode: REST API with the installation token
         from .server.github_app import open_pull_request
         return open_pull_request(owner_repo(ctx.cfg.repo_url), ctx.cfg.github_token, ctx.branch,

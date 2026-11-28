@@ -43,6 +43,19 @@ def test_manual_scan_is_queued_and_validated(client):
     assert jobs[0]["status"] == "queued" and json.loads(jobs[0]["settings"]) == {"max_cost": 2}
 
 
+def test_cross_site_writes_and_runaway_costs_are_refused(client):
+    c, _, _ = client
+    body = json.dumps({"repo_url": "https://github.com/me/app"})
+    # a no-cors form/text post from another web page
+    assert c.post("/api/scans", content=body, headers={"content-type": "text/plain"}).status_code == 415
+    assert c.post("/api/scans", json={"repo_url": "https://github.com/me/app"},
+                  headers={"origin": "https://evil.example"}).status_code == 403
+    assert c.post("/api/scans", json={"repo_url": "https://github.com/me/app"},
+                  headers={"origin": "http://testserver"}).status_code == 200
+    assert c.post("/api/scans", json={"repo_url": "https://github.com/me/app", "max_cost": 5000}).status_code == 400
+    assert c.put("/api/settings", json={"repo_url": "https://github.com/me/app", "retries": 99}).status_code == 400
+
+
 def test_webhook_rejects_bad_signatures(client):
     c, _, _ = client
     assert c.post("/webhooks/github", content=b"{}", headers={"x-github-event": "ping"}).status_code == 401

@@ -57,8 +57,11 @@ def inspect_packages(deps: dict[str, str], enabled: bool = True) -> list[dict]:
     try:
         with httpx.Client(timeout=8) as client:
             for name, version in deps.items():
-                if version.startswith(("file:", "link:", "workspace:", "git", "http")):
+                version = str(version)
+                if version.startswith(("file:", "link:", "workspace:", "git", "http", "portal:", "github:")):
                     continue
+                if version.startswith("npm:"):  # an alias: check the package it really installs
+                    name = alias_target(version)
                 entry = cache.get(name)
                 if not entry or now - entry.get("_at", 0) > CACHE_TTL:
                     try:
@@ -74,7 +77,16 @@ def inspect_packages(deps: dict[str, str], enabled: bool = True) -> list[dict]:
     return issues
 
 
+def alias_target(version: str) -> str:
+    """`npm:@scope/pkg@^1.2` -> `@scope/pkg`; `npm:pkg@2` -> `pkg`."""
+    rest = version[4:]
+    cut = rest.find("@", 1 if rest.startswith("@") else 0)
+    return rest[:cut] if cut > 0 else rest
+
+
 def _judge(name: str, entry: dict) -> dict | None:
+    if not entry.get("exists") and name.startswith("@"):
+        return None  # scoped packages are often private: a public 404 proves nothing
     if not entry.get("exists"):
         return {
             "title": f"Dependency `{name}` does not exist on npm",

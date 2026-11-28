@@ -20,6 +20,7 @@ from .context import Finding, ScanContext
 from .explorer import error_signatures, explore
 from .harness.guardrails import Budget, BudgetExceeded
 from .harness.llm import LLM
+from .harness.tools import ToolError
 from .harness.tools.proof import run_test, test_file
 from .harness.trace import Trace
 from .publisher import git, open_pr, pr_body
@@ -59,19 +60,17 @@ def new_context(cfg: ScanConfig) -> ScanContext:
 
 
 def clone(ctx: ScanContext) -> None:
-    url = ctx.cfg.repo_url
-    if ctx.cfg.github_token and "github.com" in url:
-        from .publisher import owner_repo
-        from .server.github_app import authed_clone_url
-        url = authed_clone_url(owner_repo(url), ctx.cfg.github_token)
+    from .publisher import SAFE_GIT, auth_header
+    token = ctx.cfg.github_token if "github.com" in ctx.cfg.repo_url else None
     out = subprocess.run(
-        ["git", "clone", "-q", "-c", "core.autocrlf=false", url, str(ctx.repo_dir)],
+        ["git", *SAFE_GIT, *(auth_header(token) if token else []),
+         "clone", "-q", "-c", "core.autocrlf=false", ctx.cfg.repo_url, str(ctx.repo_dir)],
         capture_output=True, text=True, encoding="utf-8",
     )
     if out.returncode != 0:
         err = out.stderr.strip()
-        if ctx.cfg.github_token:
-            err = err.replace(ctx.cfg.github_token, "***")
+        if token:
+            err = err.replace(token, "***")
         raise RuntimeError(f"git clone failed: {err}")
     ctx.default_branch = git(ctx.repo_dir, "rev-parse", "--abbrev-ref", "HEAD")
     ctx.commit_sha = git(ctx.repo_dir, "rev-parse", "HEAD")
@@ -214,6 +213,10 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
         finding.attempts = attempt
         log(f"  {finding.id} attempt {attempt}: fixing '{finding.title}'")
         result = agents.run_fixer(ctx, llm, finding, attempt, feedback)
+        # Files git ignores would never reach the PR, so the fix must work without them.
+        dropped = [p for p in git(ctx.repo_dir, "clean", "-ndX").replace("Would remove ", "").split("\n")
+                   if p and p != ".proofpr.Dockerfile"]
+        git(ctx.repo_dir, "clean", "-qfdX")
         diff = git(ctx.repo_dir, "diff", "HEAD")
         untracked = git(ctx.repo_dir, "ls-files", "--others", "--exclude-standard")
         if not diff and not untracked:
@@ -221,6 +224,8 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
             continue
 
         ok, report = mechanical_checks(ctx, finding, baseline_errors)
+        if dropped:
+            report += f"\n(Ignored files were removed before testing, because they would not be in the PR: {', '.join(dropped[:10])})"
         if not ok:
             feedback = report
             log(f"    rejected by the harness checks")
@@ -271,6 +276,13 @@ def fix_one(ctx: ScanContext, llm: LLM, finding: Finding, baseline_errors: set[s
 
 def mechanical_checks(ctx: ScanContext, finding: Finding, baseline_errors: set[str]) -> tuple[bool, str]:
     """Rebuild, rerun the proof twice, the smoke tests, earlier fixes' proofs, and the browser crawl."""
+    try:
+        return _mechanical_checks(ctx, finding, baseline_errors)
+    except ToolError as e:  # e.g. the fixed app no longer starts: feedback for the next attempt
+        return False, f"The app could not be tested after the fix: {e}\n{ctx.sandbox.logs(60)[-3000:]}"
+
+
+def _mechanical_checks(ctx: ScanContext, finding: Finding, baseline_errors: set[str]) -> tuple[bool, str]:
     sb = ctx.sandbox
     ok, build_log = sb.build()
     if not ok:
@@ -340,7 +352,7 @@ def boot_failure(log_tail: str) -> Advisory:
 def _reset(ctx: ScanContext, base: str) -> None:
     """Throw away a rejected attempt and rebuild, so the next agent sees the last good state."""
     git(ctx.repo_dir, "reset", "-q", "--hard", base)
-    git(ctx.repo_dir, "clean", "-q", "-fd")
+    git(ctx.repo_dir, "clean", "-q", "-fdx")  # ignored files too; build() regenerates .proofpr.Dockerfile
     if ctx.sandbox is not None:
         ctx.sandbox.build()
 

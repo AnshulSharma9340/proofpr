@@ -52,9 +52,6 @@ def installation_token(installation_id: int, client: httpx.Client | None = None)
     return r.json()["token"]
 
 
-def authed_clone_url(owner_repo: str, token: str) -> str:
-    return f"https://x-access-token:{token}@github.com/{owner_repo}.git"
-
 
 def open_pull_request(owner_repo: str, token: str, head: str, base: str, title: str, body: str,
                       client: httpx.Client | None = None) -> str:

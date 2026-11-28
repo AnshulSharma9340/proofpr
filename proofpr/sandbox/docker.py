@@ -102,7 +102,7 @@ class Sandbox:
     def _start_services(self) -> None:
         wanted = set()
         stores = set(self.facts.data_stores) if self.facts is not None else set()
-        if stores & {"postgres", "prisma", "drizzle", "sequelize", "typeorm"}:
+        if stores & {"postgres", "prisma", "drizzle", "sequelize", "typeorm", "mysql"}:
             flavour = self._sql_flavour()
             if flavour:
                 wanted.add(flavour)
@@ -110,8 +110,6 @@ class Sandbox:
             wanted.add("mongodb")
         if "redis" in stores:
             wanted.add("redis")
-        if "mysql" in stores:
-            wanted.add("mysql")
         for name in sorted(wanted):
             spec = SERVICES[name]
             self.trace.log(f"  starting {name} for the app")
@@ -125,6 +123,30 @@ class Sandbox:
         for name in self.services:
             self._wait_service(name)
 
+    RESET_COMMANDS = {
+        "postgres": ["psql", "-U", "proofpr", "-d", "postgres", "-c", "DROP DATABASE IF EXISTS app WITH (FORCE)", "-c", "CREATE DATABASE app OWNER proofpr"],
+        "mysql": ["mysql", "-uroot", "-pproofpr", "-e",
+                  "DROP DATABASE IF EXISTS app; CREATE DATABASE app; GRANT ALL ON app.* TO 'proofpr'@'%'; FLUSH PRIVILEGES;"],
+        "mongodb": ["mongosh", "--quiet", "--eval", "db.getSiblingDB('app').dropDatabase()"],
+        "redis": ["redis-cli", "FLUSHALL"],
+    }
+
+    def reset_services(self) -> None:
+        """Empty every database so each test and each fix attempt starts from the same state.
+        The app recreates its schema and seed data when it starts, as it would on a fresh deploy."""
+        for name in self.services:
+            try:
+                c = self.client.containers.get(f"{self.prefix}-{name}")
+                c.reload()
+                if c.status != "running":
+                    c.start()
+                    self._wait_service(name)
+                result = c.exec_run(self.RESET_COMMANDS[name])
+                if result.exit_code != 0:
+                    self.trace.write("service_reset_failed", service=name, output=result.output.decode("utf-8", "replace")[-500:])
+            except NotFound:
+                pass
+
     def _sql_flavour(self) -> str | None:
         """Which SQL server the app needs; None for SQLite (a file inside the app container)."""
         schema = self.repo_dir / "prisma" / "schema.prisma"
@@ -134,6 +156,8 @@ class Sandbox:
             if provider:
                 return {"postgresql": "postgres", "postgres": "postgres", "mysql": "mysql"}.get(provider.group(1))
         stores = set(self.facts.data_stores) if self.facts is not None else set()
+        if "mysql" in stores and "postgres" not in stores:
+            return "mysql"
         if "postgres" in stores or not stores & {"sqlite"}:
             return "postgres"
         return None
@@ -181,8 +205,15 @@ class Sandbox:
                 with exclude.open("a", encoding="utf-8") as f:
                     f.write(f"\n{dockerfile}\n")
         try:
+            # Our own build context: the repo's .dockerignore rules, plus never .git (history,
+            # remote config) and never host-side node_modules.
+            ignore = self.repo_dir / ".dockerignore"
+            patterns = [p.strip() for p in ignore.read_text(encoding="utf-8", errors="ignore").splitlines()
+                        if p.strip() and not p.startswith("#")] if ignore.exists() else []
+            patterns = [p for p in patterns if p.lstrip("!") not in (dockerfile,)]
+            context = docker.utils.tar(str(self.repo_dir), exclude=patterns + [".git", "**/.git", "node_modules", "**/node_modules"])
             _, logs = self.client.images.build(
-                path=str(self.repo_dir), dockerfile=dockerfile, tag=self.image_tag, rm=True, forcerm=True
+                fileobj=context, custom_context=True, dockerfile=dockerfile, tag=self.image_tag, rm=True, forcerm=True
             )
             return True, _join_build_log(logs)
         except BuildError as e:
@@ -193,10 +224,12 @@ class Sandbox:
     def app_names(self) -> list[str]:
         return [self.app_name] if self.replicas == 1 else [f"{self.app_name}-{i}" for i in range(1, self.replicas + 1)]
 
-    def start_app(self) -> None:
+    def start_app(self, reset_data: bool = True) -> None:
         for c in self.client.containers.list(all=True, filters={"name": self.app_name}):
             c.remove(force=True)
         self._remove(self.lb_name)
+        if reset_data:
+            self.reset_services()
         publish = self.replicas == 1
         for name in self.app_names():
             self.client.containers.run(
@@ -338,9 +371,11 @@ class Sandbox:
 
     # ---------- runner and shell ----------
 
-    def run_pytest(self, test_file: str, timeout: int = 180, extra: list[str] | None = None) -> tuple[int, str]:
-        """Run one proof/smoke test file in the runner container. Returns (exit code, output)."""
-        command = ["pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rA", *(extra or []), f"/proofs/{test_file}"]
+    def run_pytest(self, test_file: str, timeout: int = 180, extra: list[str] | None = None,
+                   whole_file: bool = True) -> tuple[int, str]:
+        """Run a proof/smoke test file (or the node ids in `extra`) in the runner container."""
+        targets = [f"/proofs/{test_file}"] if whole_file else []
+        command = ["pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rA", *(extra or []), *targets]
         return self._runner(command, timeout)
 
     def load_test(self, method: str, path: str, body: str, headers: dict, steps: str, seconds: float) -> list[dict]:
@@ -357,7 +392,8 @@ class Sandbox:
         shared.mkdir(exist_ok=True)
         return self._run_container(
             RUNNER_IMAGE, command, network=self.network.name,
-            environment={"BASE_URL": self.internal_url, "STUB_URL": "http://proofpr-stub:8080"},
+            # COLUMNS keeps pytest from cutting the failure reasons the harness classifies.
+            environment={"BASE_URL": self.internal_url, "STUB_URL": "http://proofpr-stub:8080", "COLUMNS": "1000"},
             mounts=[Mount(target="/proofs", source=str(self.proofs_dir), type="bind", read_only=True),
                     Mount(target="/shared", source=str(shared), type="bind", read_only=False)],
             timeout=timeout,
@@ -371,11 +407,15 @@ class Sandbox:
                     p.unlink()
 
     def run_shell(self, command: str, timeout: int = 120) -> tuple[int, str]:
-        """Run a shell command against the repo in a throwaway container with no network."""
+        """Run a shell command against the repo in a throwaway container with no network.
+        .git is mounted read-only on top: nothing inside can plant git hooks or config that
+        the host's git would later execute."""
+        mounts = [Mount(target="/work", source=str(self.repo_dir), type="bind", read_only=False)]
+        if (self.repo_dir / ".git").is_dir():
+            mounts.append(Mount(target="/work/.git", source=str(self.repo_dir / ".git"), type="bind", read_only=True))
         return self._run_container(
             self.image_tag, ["sh", "-c", command], network_mode="none", working_dir="/work",
-            mounts=[Mount(target="/work", source=str(self.repo_dir), type="bind", read_only=False)],
-            timeout=timeout,
+            mounts=mounts, timeout=timeout,
         )
 
     def refresh_lockfile(self) -> tuple[int, str]:

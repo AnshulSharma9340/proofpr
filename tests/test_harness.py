@@ -30,14 +30,31 @@ def test_validate_accepts_and_rejects():
 
 
 def test_classify_separates_real_failures_from_broken_tests():
+    f = "FAILED test_x.py::test_y - "
     assert classify(0, "1 passed") == "passed"
-    assert classify(1, "E   AssertionError: Alice read Bob's note") == "failed"
-    assert classify(1, "E   httpx.ConnectError: connection refused") == "failed"  # the app crashed
-    assert classify(1, "E   httpx.ConnectError: connection refused", crashed=False) == "broken"  # wrong address
-    assert classify(1, "E   AssertionError: server died: ConnectError", crashed=False) == "failed"
-    assert classify(1, "E   NameError: name 'B' is not defined") == "broken"
+    assert classify(1, f + "AssertionError: Alice read Bob's note") == "failed"
+    assert classify(1, f + "assert 200 in (403, 404)") == "failed"
+    assert classify(1, f + "Failed: server hung") == "failed"
+    assert classify(1, f + "Asserti...") == "failed"  # a cut-off summary line
+    assert classify(1, f + "httpx.ReadTimeout: timed out", crashed=False) == "failed"  # the app hung
+    assert classify(1, f + "httpx.ConnectError: [Errno 111] refused") == "failed"  # the app crashed
+    assert classify(1, f + "httpx.ConnectError: [Errno 111] refused", crashed=False) == "broken"  # wrong address
+    assert classify(1, f + "AssertionError: server died: ConnectError", crashed=False) == "failed"
+    # An exception raised on an `assert` line is still the test's own bug, not proof.
+    assert classify(1, "    assert data['user_id'] == 1\nE   KeyError: 'user_id'\n" + f + "KeyError: 'user_id'") == "broken"
+    assert classify(1, f + "NameError: name 'B' is not defined") == "broken"
+    assert classify(1, f + "AssertionError: x\n" + f.replace("y", "z") + "TypeError: bad") == "broken"
+    assert classify(1, "ERROR test_x.py::test_y - fixture 'client' not found") == "broken"
     assert classify(2, "ERROR collecting test_x.py SyntaxError") == "broken"
     assert classify(124, "stopped after 180 seconds") == "broken"
+
+
+def test_restart_phases_are_chosen_by_function_name():
+    from proofpr.harness.tools.proof import _phase_targets
+    text = "def test_setup_cart():\n    pass\n\ndef test_cart_survives():\n    pass\n"
+    setup, rest = _phase_targets(text, "test_cart_setup_lost.py")
+    assert setup == ["/proofs/test_cart_setup_lost.py::test_setup_cart"]
+    assert rest == ["/proofs/test_cart_setup_lost.py::test_cart_survives"]
 
 
 def test_file_tools_stay_inside_the_repo(tmp_path: Path):
@@ -142,3 +159,22 @@ def test_owner_repo_parsing():
     assert owner_repo("https://github.com/me/app") == "me/app"
     assert owner_repo("https://github.com/me/app.git") == "me/app"
     assert owner_repo("git@github.com:me/app.git") == "me/app"
+    assert owner_repo("https://github.com/vercel/next.js") == "vercel/next.js"
+    assert owner_repo("https://github.com/me/site.github.io.git") == "me/site.github.io"
+
+
+def test_git_auth_never_puts_the_token_in_a_url(tmp_path: Path):
+    from proofpr.publisher import auth_header, git
+    args = auth_header("ghs_secret123")
+    assert "ghs_secret123" not in " ".join(args) and "extraheader=AUTHORIZATION: basic" in args[1]
+    with pytest.raises(RuntimeError) as e:
+        git(tmp_path, "push", "origin", "nope", token="ghs_secret123")
+    assert "ghs_secret123" not in str(e.value)
+
+
+def test_npm_alias_target():
+    from proofpr.packs.npm import _judge, alias_target
+    assert alias_target("npm:@scope/pkg@^1.2") == "@scope/pkg"
+    assert alias_target("npm:pkg@2") == "pkg" and alias_target("npm:pkg") == "pkg"
+    assert _judge("@company/private-ui", {"exists": False}) is None
+    assert _judge("expresss-auth-helperz", {"exists": False})["severity"] == "critical"

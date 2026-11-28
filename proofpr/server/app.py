@@ -28,6 +28,21 @@ SCAN_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{4}$")
 DASHBOARD = Path(__file__).resolve().parents[2] / "dashboard" / "dist"
 
 
+MAX_COST_CAP = float(os.environ.get("PROOFPR_MAX_COST_CAP", "50"))
+
+
+def _check_limits(s: dict) -> None:
+    if s.get("plan") not in (None, "free", "paid") or s.get("effort") not in (None, "low", "medium", "high", "xhigh", "max"):
+        raise HTTPException(400, "bad plan or effort")
+    try:
+        if "max_cost" in s and not 0 < float(s["max_cost"]) <= MAX_COST_CAP:
+            raise HTTPException(400, f"max_cost must be between 0 and {MAX_COST_CAP:g} USD")
+        if "retries" in s and not 1 <= int(s["retries"]) <= 10:
+            raise HTTPException(400, "retries must be 1-10")
+    except (TypeError, ValueError):
+        raise HTTPException(400, "max_cost and retries must be numbers")
+
+
 def create_app(workdir: Path, start_worker: bool = True, runner=None) -> FastAPI:
     workdir = workdir.resolve()
     workdir.mkdir(parents=True, exist_ok=True)
@@ -55,10 +70,19 @@ def create_app(workdir: Path, start_worker: bool = True, runner=None) -> FastAPI
 
     @app.middleware("http")
     async def require_token(request: Request, call_next):
+        from fastapi.responses import JSONResponse
+        path = request.url.path
+        if path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            # Block cross-site requests: another web page must not be able to drive this server
+            # through the user's browser. Writes need a JSON body and a same-origin Origin (if sent).
+            origin = request.headers.get("origin")
+            if origin and origin.split("://", 1)[-1] != request.headers.get("host", ""):
+                return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
+            if request.method in ("POST", "PUT", "PATCH") and not request.headers.get("content-type", "").startswith("application/json"):
+                return JSONResponse({"detail": "send JSON (Content-Type: application/json)"}, status_code=415)
         token = os.environ.get("PROOFPR_DASHBOARD_TOKEN")
-        if token and request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        if token and path.startswith("/api/") and path != "/api/health":
             if request.headers.get("authorization") != f"Bearer {token}":
-                from fastapi.responses import JSONResponse
                 return JSONResponse({"detail": "unauthorized"}, status_code=401)
         return await call_next(request)
 
@@ -157,6 +181,7 @@ def create_app(workdir: Path, start_worker: bool = True, runner=None) -> FastAPI
         if not re.match(r"^(https://github\.com/[\w.-]+/[\w.-]+?(\.git)?/?|[A-Za-z]:[\\/].+|/.+)$", repo_url):
             raise HTTPException(400, "repo_url must be a GitHub https URL (or a local path)")
         overrides = {k: body[k] for k in ("max_cost", "retries", "effort", "packs", "plan") if k in body}
+        _check_limits(overrides)
         return {"job_id": queue.enqueue(repo_url, "manual", json.dumps(overrides))}
 
     @app.get("/api/jobs")
@@ -172,8 +197,7 @@ def create_app(workdir: Path, start_worker: bool = True, runner=None) -> FastAPI
         s = await request.json()
         if not s.get("repo_url"):
             raise HTTPException(400, "repo_url is required")
-        if s.get("plan") not in (None, "free", "paid") or s.get("effort") not in (None, "low", "medium", "high", "xhigh", "max"):
-            raise HTTPException(400, "bad plan or effort")
+        _check_limits(s)
         queue.save_settings({**queue.settings_for(s["repo_url"]), **s})
         return queue.settings_for(s["repo_url"])
 

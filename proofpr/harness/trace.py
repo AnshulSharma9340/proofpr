@@ -23,5 +23,8 @@ class Trace:
 
     def log(self, message: str, **fields: Any) -> None:
         """A human-readable progress line, also printed to the console."""
-        print(message, flush=True)
+        try:
+            print(message, flush=True)
+        except UnicodeEncodeError:  # e.g. a Windows console on cp1252 and a title with "→"
+            print(message.encode("ascii", "replace").decode("ascii"), flush=True)
         self.write("log", message=message, **fields)

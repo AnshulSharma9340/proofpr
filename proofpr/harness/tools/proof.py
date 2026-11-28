@@ -28,24 +28,54 @@ def test_file(name: str) -> str:
     return f"test_{name}.py"
 
 
-CONNECT_ONLY = ("ConnectError", "ConnectTimeout")
-ASSERTION_MARKERS = ("AssertionError", "assert ", "Failed:")
+CONNECT_ERRORS = {"ConnectError", "ConnectTimeout"}
+APP_ERRORS = {"ReadTimeout", "ReadError", "RemoteProtocolError", "WriteError", "WriteTimeout", "PoolTimeout",
+              "TimeoutException", "ConnectError", "ConnectTimeout"}
+FAILED_LINE = re.compile(r"^FAILED \S+(?: - (.*))?$", re.M)
+ERROR_LINE = re.compile(r"^ERROR \S+", re.M)
+
+
+def _reason_kind(reason: str) -> str:
+    """Classify one pytest failure reason: assertion | connect | app | broken."""
+    reason = (reason or "").strip().removesuffix("...")
+    if reason.startswith(("assert", "Assert", "Failed:", "Failed ")):
+        return "assertion"
+    exc = reason.split(":", 1)[0].split("(", 1)[0].strip().split(".")[-1]
+    if exc in CONNECT_ERRORS:
+        return "connect"
+    if exc in APP_ERRORS:
+        return "app"
+    return "broken"
 
 
 def classify(code: int, output: str, crashed: bool = True) -> str:
     """passed | failed (a real, behavioural failure) | broken (the test itself is wrong).
 
-    A test that only failed to *connect* while the app stayed up was pointed at the wrong
-    address (e.g. a host-side URL instead of BASE_URL): that proves nothing.
+    Decided from pytest's summary lines (`FAILED file::test - Reason`), so an exception the test
+    raises itself (KeyError, NameError, a JSON decode error) never counts as proof, even when it
+    happens on an `assert` line. A test that only failed to *connect* while the app stayed up was
+    pointed at the wrong address: that proves nothing either.
     """
     if code == 0:
         return "passed"
-    if code != 1 or not any(marker in output for marker in FAILURE_MARKERS):
+    if code != 1 or ERROR_LINE.search(output):  # collection or fixture errors: the test itself is broken
         return "broken"
-    connect_only = any(m in output for m in CONNECT_ONLY) and not any(m in output for m in ASSERTION_MARKERS)
-    if connect_only and not crashed:
+    kinds = [_reason_kind(r) for r in FAILED_LINE.findall(output)]
+    if not kinds:  # no summary (unexpected): fall back to the markers
+        return "failed" if any(m in output for m in FAILURE_MARKERS) else "broken"
+    if "broken" in kinds:
+        return "broken"
+    if all(k == "connect" for k in kinds) and not crashed:
         return "broken"
     return "failed"
+
+
+def _phase_targets(file_text: str, file: str) -> tuple[list[str], list[str]]:
+    """Node ids for the two phases of a restart_between test, chosen by test *function* name."""
+    names = re.findall(r"^\s*def (test_\w+)\s*\(", file_text, re.M)
+    setup = [f"/proofs/{file}::{n}" for n in names if "setup" in n]
+    rest = [f"/proofs/{file}::{n}" for n in names if "setup" not in n]
+    return setup, rest
 
 
 def run_test(ctx: ScanContext, name: str) -> tuple[str, str]:
@@ -58,16 +88,20 @@ def run_test(ctx: ScanContext, name: str) -> tuple[str, str]:
     directives = sb.directives_of(file)
     sb.apply_directives(directives)
     try:
+        sb.stub(reset=True)  # no third-party settings or request log carried over from earlier work
         if not sb.fresh_app():
             raise ToolError("The app did not start. Check get_app_logs.")
         sb.after_start_directives(directives)
         if directives.get("restart_between") == "true":
-            # Two phases: tests named *setup* run first, then the app restarts, then the rest run.
+            # Two phases chosen by test function name: *setup* tests, a restart, then the rest.
+            setup, rest = _phase_targets((ctx.proofs_dir / file).read_text(encoding="utf-8"), file)
+            if not setup or not rest:
+                raise ToolError("restart_between needs at least one test with 'setup' in its name and one without.")
             sb.clear_shared()
-            code1, out1 = sb.run_pytest(file, extra=["-k", "setup"])
+            code1, out1 = sb.run_pytest(file, extra=setup, whole_file=False)
             sb.restart_app()
-            code2, out2 = sb.run_pytest(file, extra=["-k", "not setup"])
-            code = code1 if code1 not in (0, 5) else code2
+            code2, out2 = sb.run_pytest(file, extra=rest, whole_file=False)
+            code = code1 if code1 != 0 else code2
             output = f"--- before the restart ---\n{out1}\n--- after the restart ---\n{out2}"
         else:
             code, output = sb.run_pytest(file)
