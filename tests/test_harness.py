@@ -32,7 +32,9 @@ def test_validate_accepts_and_rejects():
 def test_classify_separates_real_failures_from_broken_tests():
     assert classify(0, "1 passed") == "passed"
     assert classify(1, "E   AssertionError: Alice read Bob's note") == "failed"
-    assert classify(1, "E   httpx.ConnectError: connection refused") == "failed"
+    assert classify(1, "E   httpx.ConnectError: connection refused") == "failed"  # the app crashed
+    assert classify(1, "E   httpx.ConnectError: connection refused", crashed=False) == "broken"  # wrong address
+    assert classify(1, "E   AssertionError: server died: ConnectError", crashed=False) == "failed"
     assert classify(1, "E   NameError: name 'B' is not defined") == "broken"
     assert classify(2, "ERROR collecting test_x.py SyntaxError") == "broken"
     assert classify(124, "stopped after 180 seconds") == "broken"

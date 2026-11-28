@@ -78,14 +78,15 @@ The full design, with diagrams, is in [ARCHITECTURE.md](../ARCHITECTURE.md). In 
 
 | Part | Technology | Notes |
 | --- | --- | --- |
-| Harness and pipeline | Python 3.12, Anthropic SDK (Messages API, streaming, adaptive thinking, server-side refusal fallback, prompt caching) | ~[N] lines; no agent framework |
+| Harness, pipeline, packs, sandbox, server | Python 3.12, Anthropic SDK (Messages API, streaming, adaptive thinking, server-side refusal fallback, prompt caching) | 4,188 lines in 37 files, plus 86 lines of role prompts; no agent framework |
 | Sandbox | Docker SDK | Generated Dockerfiles for Express, Next.js, Vite, FastAPI, Flask, Django; Postgres, MySQL, MongoDB, Redis |
 | Browser | Playwright (headless Chromium) | Crawl, screenshots, console and network errors, served JavaScript |
 | Server | FastAPI, SQLite job queue | GitHub App webhooks with HMAC verification, JWT and installation tokens |
-| Dashboard | React, Vite | Proof viewer, pack scores, agent timeline |
-| Tests | pytest | 28 unit and wire tests (mock Messages API, multi-turn), plus an end-to-end scan in Docker with a scripted model |
+| Dashboard | React, Vite | 926 lines: proof viewer, pack scores, readiness trend, per-repo settings, agent timeline |
+| Benchmark and study tooling | Python | 1,055 lines; 7 benchmark apps (681 lines of app code) |
+| Tests | pytest | 677 lines: 30 unit and wire tests (mock Messages API, multi-turn), plus an end-to-end scan in Docker with a scripted model |
 
-**[TODO: line counts with `cloc`, and screenshots of the dashboard.]**
+**[TODO: dashboard screenshots — run `python -m proofpr demo` twice, then `python -m proofpr serve`.]**
 
 ---
 

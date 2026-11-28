@@ -142,14 +142,18 @@ def run_tester(ctx: ScanContext, llm: LLM) -> AgentResult:
         _finish_tool(agent, "Call when every check has been investigated."),
     ]
 
-    scripts = ctx.explorer.get("scripts", [])
-    leads = "\n".join(f"- `{h.check}` at {h.where}: {h.evidence}" for h in ctx.hints) or "(none)"
+    host = ctx.sandbox.host_url if ctx.sandbox else ""
+    def local(text: str) -> str:  # tests reach the app at BASE_URL, so show paths, not host-side URLs
+        return text.replace(host, "") if host else text
+    scripts = [{**s, "url": local(s["url"])} for s in ctx.explorer.get("scripts", [])]
+    pages = [{**p, "url": local(p.get("url", ""))} for p in ctx.explorer.get("pages", [])]
+    leads = "\n".join(f"- `{h.check}` at {local(h.where)}: {h.evidence}" for h in ctx.hints) or "(none)"
     task = "\n\n".join([
         "Test this app. It is running now inside the sandbox.",
         "## App map\n```json\n" + json.dumps(ctx.app_map, indent=2)[:30000] + "\n```",
         "## Leads from deterministic checks (confirm or discard each)\n" + leads,
-        "## Explorer report (headless browser crawl)\n```json\n"
-        + json.dumps(ctx.explorer.get("pages", []), indent=2)[:15000] + "\n```",
+        "## Explorer report (headless browser crawl; paths are relative to BASE_URL)\n```json\n"
+        + json.dumps(pages, indent=2)[:15000] + "\n```",
         "## JavaScript the browser downloads\n" + "\n\n".join(
             f"### {s['url']}\n```js\n{s['content']}\n```" for s in scripts
         )[:80000],

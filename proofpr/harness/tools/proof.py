@@ -28,13 +28,24 @@ def test_file(name: str) -> str:
     return f"test_{name}.py"
 
 
-def classify(code: int, output: str) -> str:
-    """passed | failed (a real, behavioural failure) | broken (the test itself is wrong)."""
+CONNECT_ONLY = ("ConnectError", "ConnectTimeout")
+ASSERTION_MARKERS = ("AssertionError", "assert ", "Failed:")
+
+
+def classify(code: int, output: str, crashed: bool = True) -> str:
+    """passed | failed (a real, behavioural failure) | broken (the test itself is wrong).
+
+    A test that only failed to *connect* while the app stayed up was pointed at the wrong
+    address (e.g. a host-side URL instead of BASE_URL): that proves nothing.
+    """
     if code == 0:
         return "passed"
-    if code == 1 and any(marker in output for marker in FAILURE_MARKERS):
-        return "failed"
-    return "broken"
+    if code != 1 or not any(marker in output for marker in FAILURE_MARKERS):
+        return "broken"
+    connect_only = any(m in output for m in CONNECT_ONLY) and not any(m in output for m in ASSERTION_MARKERS)
+    if connect_only and not crashed:
+        return "broken"
+    return "failed"
 
 
 def run_test(ctx: ScanContext, name: str) -> tuple[str, str]:
@@ -60,14 +71,21 @@ def run_test(ctx: ScanContext, name: str) -> tuple[str, str]:
             output = f"--- before the restart ---\n{out1}\n--- after the restart ---\n{out2}"
         else:
             code, output = sb.run_pytest(file)
-        if sb.ensure_running():
+        crashed = sb.ensure_running()
+        if crashed:
             output += "\n[harness] The app process crashed during this test (crash log saved)."
+        # A database deliberately stopped by a directive makes connection errors to it expected.
+        crashed = crashed or directives.get("database_down") == "true"
     finally:
         if directives:
             sb.reset_directives()
     if directives:
         output = f"[harness] ran with {', '.join(f'{k}={v}' for k, v in directives.items())}\n" + output
-    return classify(code, output), output
+    verdict = classify(code, output, crashed)
+    if verdict == "broken" and code == 1 and any(m in output for m in CONNECT_ONLY):
+        output += ("\n[harness] The test could not connect although the app was up. Use os.environ['BASE_URL'] "
+                   "plus a path; host-side URLs from the explorer report do not work inside the test runner.")
+    return verdict, output
 
 
 def proof_tools(ctx: ScanContext) -> list[Tool]:
