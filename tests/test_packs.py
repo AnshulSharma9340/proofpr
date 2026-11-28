@@ -35,6 +35,21 @@ def test_analyze_demo_app():
     assert m["health_path"] == "/health"
 
 
+def test_nextjs_file_routes_and_client_code(tmp_path: Path):
+    repo = _repo(tmp_path, {
+        "package.json": json.dumps({"dependencies": {"next": "14"}}),
+        "app/api/notes/[id]/route.js": "export async function GET(req, { params }) {}\nexport async function DELETE() {}",
+        "app/(shop)/api/orders/route.ts": "export const POST = async () => {}",
+        "pages/api/users/[userId].js": "export default function handler(req, res) {}",
+        "app/page.js": "'use client';\nexport default function P() { fetch('https://api.example/x') }",
+    }, track=False)
+    facts = analyze(repo)
+    routes = {(r["method"], r["path"]) for r in facts.routes}
+    assert {("GET", "/api/notes/:id"), ("DELETE", "/api/notes/:id"), ("POST", "/api/orders"), ("ANY", "/api/users/:userId")} <= routes
+    hints = {h.check for p in default_packs() for h in p.hints(facts, Probe(None, {}))}
+    assert "idor" in hints and "missing_timeout" not in hints  # client-side fetch is not a server timeout problem
+
+
 def test_env_vars_and_fake_values(tmp_path: Path):
     repo = _repo(tmp_path, {
         "package.json": json.dumps({"dependencies": {"express": "4", "pg": "8"}, "scripts": {"start": "node index.js"}}),

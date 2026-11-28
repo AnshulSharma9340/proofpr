@@ -1,0 +1,45 @@
+[
+  {
+    "app": "nextnotes",
+    "framework": "nextjs",
+    "advisories_found": [
+      "committed_env",
+      "no_ci",
+      "no_error_tracking",
+      "no_health_check",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "committed_env",
+      "no_tests",
+      "no_ci"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "idor",
+      "leaked_secret",
+      "missing_auth",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_idor.py": true,
+      "test_missing_auth.py": true,
+      "test_leaked_secret.py": true
+    },
+    "truth_verdicts": {
+      "test_idor.py": "failed",
+      "test_missing_auth.py": "failed",
+      "test_leaked_secret.py": "failed"
+    },
+    "hinted_bugs": [
+      "idor",
+      "missing_auth",
+      "leaked_secret"
+    ],
+    "seconds": 107.0
+  }
+]
