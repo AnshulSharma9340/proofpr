@@ -166,7 +166,9 @@ def test_owner_repo_parsing():
 def test_git_auth_never_puts_the_token_in_a_url(tmp_path: Path):
     from proofpr.publisher import auth_header, git
     args = auth_header("ghs_secret123")
-    assert "ghs_secret123" not in " ".join(args) and "extraheader=AUTHORIZATION: basic" in args[1]
+    joined = " ".join(args)
+    assert "ghs_secret123" not in joined and "extraheader=AUTHORIZATION: basic" in joined
+    assert "credential.helper=" in args  # no fallback to another account's stored login
     with pytest.raises(RuntimeError) as e:
         git(tmp_path, "push", "origin", "nope", token="ghs_secret123")
     assert "ghs_secret123" not in str(e.value)

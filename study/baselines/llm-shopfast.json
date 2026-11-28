@@ -1,0 +1,61 @@
+{
+  "target": "shopfast",
+  "findings": [
+    {
+      "check": "missing_auth",
+      "title": "GET /api/admin/orders has no authentication or admin check, so anyone can see every order and customer email",
+      "severity": "critical",
+      "location": "server.js:74-76"
+    },
+    {
+      "check": "missing_webhook_verification",
+      "title": "Payment webhook has no signature or secret check, so anyone can POST {orderId, status:'succeeded'} to mark any order paid. It also lets a paid order be flipped to failed.",
+      "severity": "critical",
+      "location": "server.js:78-84"
+    },
+    {
+      "check": "cors_misconfiguration",
+      "title": "CORS copies back any Origin and also sets Allow-Credentials: true, so any website can make logged-in requests and read the responses (e.g. /api/me, /api/orders, checkout)",
+      "severity": "high",
+      "location": "server.js:8-18"
+    },
+    {
+      "check": "race_condition",
+      "title": "Checkout checks stock, waits 200ms, then subtracts it without a lock, so requests at the same time can oversell (stock can go negative)",
+      "severity": "high",
+      "location": "server.js:58-70"
+    },
+    {
+      "check": "input_validation",
+      "title": "quantity is not checked: negative or fractional values pass (Number(-5)), which adds stock back and creates orders with a negative total",
+      "severity": "high",
+      "location": "server.js:62-67"
+    },
+    {
+      "check": "weak_session_id",
+      "title": "Session IDs come from Math.random(), which is predictable and not crypto-secure; use crypto.randomBytes",
+      "severity": "high",
+      "location": "server.js:48"
+    },
+    {
+      "check": "plaintext_passwords",
+      "title": "Passwords are stored and compared in plaintext (no hashing; the comparison is also not constant-time)",
+      "severity": "high",
+      "location": "server.js:20-23,46"
+    },
+    {
+      "check": "no_rate_limit",
+      "title": "Login has no rate limiting or lockout, so passwords can be brute-forced",
+      "severity": "medium",
+      "location": "server.js:44-52"
+    },
+    {
+      "check": "insecure_cookie",
+      "title": "Session cookie is missing the Secure and SameSite flags; sessions never expire and there is no logout (the sessions map grows forever)",
+      "severity": "medium",
+      "location": "server.js:24,50"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.0767
+}

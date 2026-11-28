@@ -26,10 +26,12 @@ def scan(
     packs: str = typer.Option("", help="Comma-separated packs to run (default: all), e.g. security,api."),
     no_verifier: bool = typer.Option(False, "--no-verifier", help="Ablation only: skip the independent Verifier agent."),
     via: str = typer.Option("auto", help="Model backend: api (ANTHROPIC_API_KEY), cli (Claude Code CLI bridge), or auto."),
+    github_account: str = typer.Option("", help="Clone, push and open the PR as this logged-in gh account (without switching gh's active account)."),
     workdir: Path = typer.Option(Path("scans"), help="Where scan folders are written."),
 ) -> None:
     """Scan a repo: map, boot, hunt, prove, fix, verify, open a PR."""
     problems = doctor_checks(via)
+    token = account_token(github_account) if github_account else None
     if problems:
         for p in problems:
             typer.secho(f"  x {p}", fg="red")
@@ -46,15 +48,27 @@ def scan(
         packs=[p.strip() for p in packs.split(",") if p.strip()] or None,
         use_verifier=not no_verifier,
         via=via,
+        github_token=token,
         workdir=workdir.resolve(),
     )
     run_scan(cfg, fix=not no_fix)
+
+
+def account_token(login: str) -> str:
+    """The stored token of a logged-in gh account, read without changing gh's active account."""
+    out = subprocess.run(["gh", "auth", "token", "-u", login], capture_output=True, text=True)
+    token = out.stdout.strip()
+    if out.returncode != 0 or not token:
+        typer.secho(f"gh has no login for {login}. Run: gh auth login (as {login})", fg="red")
+        raise typer.Exit(1)
+    return token
 
 
 @app.command()
 def demo(
     workdir: Path = typer.Option(Path("scans"), help="Where the scan folder is written."),
     github: str = typer.Option("", help="Replay against your copy of the demo app on GitHub and open a [Replay] PR there."),
+    github_account: str = typer.Option("", help="gh account to clone, push and open the PR as."),
 ) -> None:
     """Offline demo: replay a scripted scan of the bundled demo app (real Docker and tests, no API key or cost)."""
     from .harness.guardrails import Budget
@@ -62,7 +76,8 @@ def demo(
     from .replay import FakeLLM, demo_scripts, prepare_demo_repo
 
     repo_url = github or str(prepare_demo_repo(Path(__file__).resolve().parents[1] / "demo-app", workdir.resolve() / "_demo"))
-    cfg = ScanConfig(repo_url=repo_url, open_pr=bool(github), workdir=workdir.resolve(), fix_retries=2)
+    cfg = ScanConfig(repo_url=repo_url, open_pr=bool(github), workdir=workdir.resolve(), fix_retries=2,
+                     github_token=account_token(github_account) if github_account else None)
     typer.secho("Replay mode: the agents' turns are scripted; everything else (Docker, tests, git) is real.", fg="yellow")
     ctx = run_scan(cfg, llm=FakeLLM(demo_scripts(), Budget(cfg.max_cost_usd)))
     (ctx.root / "REPLAY").write_text("This scan was a scripted replay (python -m proofpr demo).\n", encoding="utf-8")

@@ -1,0 +1,67 @@
+{
+  "target": "nextnotes",
+  "findings": [
+    {
+      "check": "missing_auth",
+      "title": "GET /api/admin/export has no authentication or admin check. Anyone can download every user (including plaintext passwords) and every note.",
+      "severity": "critical",
+      "location": "app/api/admin/export/route.js:7"
+    },
+    {
+      "check": "idor",
+      "title": "GET /api/notes/[id] checks that the caller is logged in but never checks note.userId === user.id. Any logged-in user can read any other user's notes by changing the id.",
+      "severity": "high",
+      "location": "app/api/notes/[id]/route.js:9"
+    },
+    {
+      "check": "exposed_secret",
+      "title": "OpenAI API key uses the NEXT_PUBLIC_ prefix and is called from a client component, so it gets bundled into browser JS where anyone can take it. The call should go through a server route that reads a key without that prefix. The .env file is also in the repo, and there is no .gitignore.",
+      "severity": "critical",
+      "location": "app/page.js:14, .env:1"
+    },
+    {
+      "check": "plaintext_passwords",
+      "title": "Passwords are stored and compared in plaintext, with no hashing (bcrypt/argon2) and a non-constant-time comparison.",
+      "severity": "high",
+      "location": "lib/db.js:3-4, app/api/login/route.js:8"
+    },
+    {
+      "check": "weak_session_token",
+      "title": "Session token comes from Math.random().toString(36), which is not cryptographically secure and is short. Tokens can be predicted or brute-forced. Use crypto.randomBytes / crypto.randomUUID.",
+      "severity": "high",
+      "location": "app/api/login/route.js:10"
+    },
+    {
+      "check": "no_rate_limit",
+      "title": "The login endpoint has no rate limiting or lockout, so password brute-forcing and credential stuffing are possible.",
+      "severity": "medium",
+      "location": "app/api/login/route.js:6"
+    },
+    {
+      "check": "insecure_cookie",
+      "title": "Session cookie is set without secure, sameSite or maxAge. It can be sent over HTTP, it is open to CSRF, and it never expires.",
+      "severity": "medium",
+      "location": "app/api/login/route.js:13"
+    },
+    {
+      "check": "session_no_expiry_in_memory",
+      "title": "Sessions live in an in-memory Map with no expiry and no logout. They grow without limit, are lost on restart, and are not shared across instances or serverless invocations, so login breaks once the app is scaled.",
+      "severity": "medium",
+      "location": "lib/db.js:12"
+    },
+    {
+      "check": "missing_input_validation",
+      "title": "Login calls request.json() with no try/catch and does not check types. Bad JSON causes an unhandled 500 instead of a 400.",
+      "severity": "low",
+      "location": "app/api/login/route.js:7"
+    },
+    {
+      "check": "missing_error_handling",
+      "title": "The client-side AI fetch has no timeout, never checks res.ok and has no try/catch. Network or API errors become unhandled rejections and fail silently. The prompt is also unbounded, so users can send any amount of text and run up cost.",
+      "severity": "low",
+      "location": "app/page.js:9-19"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.0879
+}

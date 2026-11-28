@@ -26,13 +26,18 @@ Built overnight; every step is a commit in this repo's history (`git log --oneli
 | Expected configuration findings detected | 17/17 |
 | Planted bugs flagged by Semgrep + Gitleaks | 2/22 |
 
+## Real runs without an API key: the Claude Code CLI bridge
+
+Agents now run through `claude -p` (`--via cli`, automatic when no key is set). The CLI runs with no built-in tools, in safe mode, with no MCP servers and in an empty folder. Verified by `pytest -m cli`: a real agent called a tool, got the result back on the same session and finished.
+
+- Real scan of `proofpr-demo-app` (Phase 0 gate): **running**; log in `scans/first-real-scan.log`.
+- LLM-only baseline on the benchmark: **running**; results in `study/baselines/`.
+- Benchmark scans and the ablation: next, via `python -m bench.run scan --max-cost 200`.
+
 ## Ready, waiting on you
 
 | Step | Why it waits | What to do |
 | --- | --- | --- |
-| **The first real scan (Phase 0 gate)** | Needs a Claude API key | `setx ANTHROPIC_API_KEY "<key>"`, open a new terminal, `.venv\Scripts\python -m proofpr doctor`, then `.venv\Scripts\python -m proofpr scan https://github.com/anshulsharma9111/proofpr-demo-app --max-cost 10` |
-| Benchmark scans (recall, oracle fix rate, cost) | API key and a few dollars | `.venv\Scripts\python -m bench.run scan --max-cost 5`; then again with `--no-verifier` for the ablation |
-| LLM-only baseline | API key | `.venv\Scripts\python -m study.baselines llm --apps --max-cost 2` |
 | 100-repo study | Real money, your budget, your guide's view on licences | Review `study/repos.draft.csv` (50 permissive app repos found), save as `study/repos.csv`, then `python -m study.run_study --total-budget <USD>` |
 | GitHub App | Needs your GitHub account | `docs/github-app.md` |
 | Launch: open source, posts, Product Hunt | Public and outward-facing | Your call; plan in `docs/phases/phase-5-launch.md` |

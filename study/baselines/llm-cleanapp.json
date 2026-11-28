@@ -1,0 +1,49 @@
+{
+  "target": "cleanapp",
+  "findings": [
+    {
+      "check": "unbounded_memory_growth",
+      "title": "seenRequests Map is never pruned: every POST /api/notes adds an entry (key can include up to 5000 chars of note text) that is never deleted after the 5s window, so any logged-in user can grow process memory without limit",
+      "severity": "medium",
+      "location": "server.js:28, server.js:68-73"
+    },
+    {
+      "check": "session_no_expiry",
+      "title": "Session tokens never expire and there is no logout/revocation; the in-memory sessions Map also grows by one entry per login forever",
+      "severity": "medium",
+      "location": "server.js:27, server.js:48-49"
+    },
+    {
+      "check": "user_enumeration",
+      "title": "Login skips the scrypt hash when the email is unknown, so response timing shows which emails are registered",
+      "severity": "low",
+      "location": "server.js:44-45"
+    },
+    {
+      "check": "event_loop_blocking",
+      "title": "crypto.scryptSync runs on the main thread on every login; concurrent login attempts (the limit is only per IP) block the event loop and stall all other requests",
+      "severity": "low",
+      "location": "server.js:11-13, server.js:45"
+    },
+    {
+      "check": "rate_limit_proxy_misconfig",
+      "title": "The login rate limiter keys on req.ip but 'trust proxy' is not set; behind a load balancer or reverse proxy, all clients share one IP, so 10 logins/min from anyone locks out everyone",
+      "severity": "low",
+      "location": "server.js:9"
+    },
+    {
+      "check": "idempotency_key_misuse",
+      "title": "Reusing an Idempotency-Key with a different body silently returns the earlier note instead of rejecting the request; without a key, two intentional identical notes within 5s are silently merged into one",
+      "severity": "low",
+      "location": "server.js:67-70"
+    },
+    {
+      "check": "missing_tests",
+      "title": "The only test is a placeholder that never exercises auth, ownership checks or note creation; CI runs npm install with no lockfile, so builds are not reproducible",
+      "severity": "low",
+      "location": "test/health.test.js, .github/workflows/ci.yml:11, package.json"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.086
+}

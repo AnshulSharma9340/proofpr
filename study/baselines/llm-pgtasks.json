@@ -1,0 +1,73 @@
+{
+  "target": "pgtasks",
+  "findings": [
+    {
+      "check": "sql_injection",
+      "title": "GET /api/tasks puts req.query.q straight into the SQL string (ILIKE '%${q}%'). Anyone logged in can run any SQL, for example a UNION SELECT that reads every user's password or other users' tasks.",
+      "severity": "critical",
+      "location": "server.js:48"
+    },
+    {
+      "check": "idor",
+      "title": "PUT /api/tasks/:id updates the task by id alone and never checks user_id = req.userId. Any logged-in user can change or mark done any other user's tasks.",
+      "severity": "high",
+      "location": "server.js:60"
+    },
+    {
+      "check": "plaintext_passwords",
+      "title": "Passwords are stored and compared as plain text (login does WHERE password = $2). They are not hashed with bcrypt or argon2, so a database leak or the SQL injection above exposes every credential.",
+      "severity": "high",
+      "location": "server.js:19-21,39"
+    },
+    {
+      "check": "insecure_token",
+      "title": "Session tokens come from Math.random().toString(36), which is not cryptographically secure and can be predicted. Use crypto.randomBytes.",
+      "severity": "high",
+      "location": "server.js:41"
+    },
+    {
+      "check": "no_rate_limit",
+      "title": "POST /api/login has no rate limit or lockout, so passwords can be brute-forced. The weak seeded passwords make this worse.",
+      "severity": "medium",
+      "location": "server.js:37-44"
+    },
+    {
+      "check": "hardcoded_credentials",
+      "title": "init() seeds user accounts with known, weak passwords (nina123, omar123) in every environment, including production.",
+      "severity": "medium",
+      "location": "server.js:21"
+    },
+    {
+      "check": "unhandled_async_error",
+      "title": "The async route handlers have no try/catch. Express 4 does not catch rejected promises, so any database error (DB down, bad input such as an object for email or a non-integer :id) becomes an unhandled rejection. The request hangs and the Node process can crash.",
+      "severity": "high",
+      "location": "server.js:37-63"
+    },
+    {
+      "check": "unhandled_async_error",
+      "title": "init() has no catch: if the database is still unreachable after the retries, or a schema query fails, the promise rejects unhandled and the server never starts and logs nothing useful.",
+      "severity": "low",
+      "location": "server.js:66"
+    },
+    {
+      "check": "in_memory_sessions",
+      "title": "Sessions live in a plain in-process object with no expiry or logout. Memory grows without limit, tokens never expire, all sessions are lost on restart, and sessions do not work across more than one instance.",
+      "severity": "medium",
+      "location": "server.js:8,42"
+    },
+    {
+      "check": "missing_pagination",
+      "title": "GET /api/tasks returns all matching rows with no LIMIT or pagination, so responses and memory use are unbounded.",
+      "severity": "low",
+      "location": "server.js:48"
+    },
+    {
+      "check": "missing_input_validation",
+      "title": "POST and PUT do not check the type or length of title and done, and do not check that :id is an integer. Bad input causes database errors (see the unhandled errors above) or stores very large titles.",
+      "severity": "low",
+      "location": "server.js:53-60"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.0751
+}

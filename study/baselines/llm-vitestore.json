@@ -1,0 +1,43 @@
+{
+  "target": "vitestore",
+  "findings": [
+    {
+      "check": "exposed_service_role_key",
+      "title": "Supabase service_role key uses the VITE_ prefix and is passed to createClient in browser code, so Vite bundles it into the public JS. Anyone can pull it out and get full read/write access to the database, bypassing RLS.",
+      "severity": "critical",
+      "location": "src/supabase.js:4-7, .env:2"
+    },
+    {
+      "check": "missing_rls",
+      "title": "public.orders has no row level security enabled and no policies. Customer PII (email, address, phone) can be read or changed through the Supabase REST API, even with the anon key.",
+      "severity": "critical",
+      "location": "supabase/migrations/001_init.sql:1-8"
+    },
+    {
+      "check": "missing_auth",
+      "title": "The 'Admin: load all orders' button appears for every visitor with no login or role check. Any user can list every order with customer emails and totals.",
+      "severity": "critical",
+      "location": "src/main.jsx:9-19"
+    },
+    {
+      "check": "committed_secret",
+      "title": ".env with a live service_role JWT is in the repository and there is no .gitignore. The secret leaks through source control and has to be rotated.",
+      "severity": "high",
+      "location": ".env:2"
+    },
+    {
+      "check": "unbounded_query",
+      "title": "select('*') on orders has no limit or pagination. It pulls the whole table into the browser every time, and the cost grows with the order count.",
+      "severity": "medium",
+      "location": "src/main.jsx:10"
+    },
+    {
+      "check": "overfetching_pii",
+      "title": "The query selects every column, including address and phone, when the UI only shows id, email and total. This sends more PII than the page needs.",
+      "severity": "low",
+      "location": "src/main.jsx:10"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.074
+}

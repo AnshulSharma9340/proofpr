@@ -1,0 +1,79 @@
+{
+  "target": "scaleboard",
+  "findings": [
+    {
+      "check": "path_traversal",
+      "title": "GET /api/files/:name does not validate the name like the upload route does. Express decodes %2F, so a name like '..%2F..%2F..%2Fetc%2Fpasswd' escapes uploads/ after path.join normalizes it. '..%2F2-notes.txt' reads another user's file (IDOR).",
+      "severity": "critical",
+      "location": "server.js:46-50"
+    },
+    {
+      "check": "unchecked_payment_result",
+      "title": "/api/subscribe never checks the payment provider's response status. A declined or failed charge (4xx/5xx) still upgrades the user to 'pro'.",
+      "severity": "critical",
+      "location": "server.js:54-60"
+    },
+    {
+      "check": "hardcoded_secret",
+      "title": "The session secret is hardcoded as 'keyboard cat', so anyone can forge or tamper with signed session cookies. Load it from the environment instead.",
+      "severity": "high",
+      "location": "server.js:9"
+    },
+    {
+      "check": "missing_timeout",
+      "title": "The payment fetch has no timeout or AbortSignal. A slow or hung provider leaves requests hanging and piles up connections.",
+      "severity": "medium",
+      "location": "server.js:54"
+    },
+    {
+      "check": "missing_idempotency",
+      "title": "The subscribe charge has no idempotency key and no check for an existing 'pro' plan. Retries, double-clicks or concurrent requests charge the customer more than once.",
+      "severity": "high",
+      "location": "server.js:52-58"
+    },
+    {
+      "check": "no_rate_limit",
+      "title": "/api/login has no rate limiting or lockout, so passwords can be guessed by brute force.",
+      "severity": "high",
+      "location": "server.js:29-35"
+    },
+    {
+      "check": "plaintext_passwords",
+      "title": "Passwords are stored in plaintext and compared without constant-time comparison. Use a password hash such as bcrypt or argon2.",
+      "severity": "high",
+      "location": "server.js:14-17,31"
+    },
+    {
+      "check": "session_fixation",
+      "title": "Login does not call req.session.regenerate() before setting userId, so session fixation is possible.",
+      "severity": "medium",
+      "location": "server.js:33"
+    },
+    {
+      "check": "memory_session_store",
+      "title": "express-session uses its default MemoryStore, which leaks memory and is not for production. Sessions are lost on restart and not shared across instances. The cookie also has no secure flag or sameSite setting.",
+      "severity": "medium",
+      "location": "server.js:9"
+    },
+    {
+      "check": "in_memory_state",
+      "title": "Users and plan upgrades live only in process memory. A paid 'pro' upgrade is lost on restart and differs between instances.",
+      "severity": "high",
+      "location": "server.js:14-17,59"
+    },
+    {
+      "check": "duplicate_scheduled_job",
+      "title": "The weekly digest runs in-process with setInterval every hour (not weekly), and runs in every instance when scaled out, so digests are sent more than once.",
+      "severity": "low",
+      "location": "server.js:67-69"
+    },
+    {
+      "check": "unbounded_storage",
+      "title": "There is no per-user limit on uploaded files, and request handlers use synchronous fs calls. Users can fill the disk, and the sync calls block the event loop.",
+      "severity": "low",
+      "location": "server.js:39-50"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.0894
+}

@@ -32,7 +32,8 @@ def auth_header(token: str) -> list[str]:
     """GitHub auth for one git command, passed as a header: the token is never written to .git/config."""
     import base64
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    return ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
+    # An empty credential.helper stops git from falling back to any other account's stored login.
+    return ["-c", "credential.helper=", "-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
 
 
 def owner_repo(url: str) -> str:
@@ -140,7 +141,14 @@ def _finding_section(f: Finding, fixed: bool) -> list[str]:
 
 
 def open_pr(ctx: ScanContext, title: str, body: str) -> str:
-    git(ctx.repo_dir, "push", "-u", "origin", ctx.branch, token=ctx.cfg.github_token)
+    token = ctx.cfg.github_token
+    try:
+        git(ctx.repo_dir, "push", "-u", "origin", ctx.branch, token=token)
+    except RuntimeError:
+        # A push can report an error after the branch landed (e.g. a flaky connection while closing):
+        # trust the remote, not the exit code.
+        if not git(ctx.repo_dir, "ls-remote", "--heads", "origin", ctx.branch, token=token):
+            raise
     if ctx.cfg.github_token:  # GitHub App mode: REST API with the installation token
         from .server.github_app import open_pull_request
         return open_pull_request(owner_repo(ctx.cfg.repo_url), ctx.cfg.github_token, ctx.branch,
