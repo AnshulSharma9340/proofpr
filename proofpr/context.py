@@ -21,6 +21,7 @@ class Finding:
     explanation: str
     technical_details: str
     proof_test: str
+    pack: str = "other"
     status: str = "proven"  # proven -> fixed | unfixed
     proof_output: str = ""
     fixed_output: str = ""
@@ -40,6 +41,10 @@ class ScanContext:
     evidence_dir: Path
     trace: Trace
     sandbox: Sandbox | None = None
+    facts: Any = None  # analysis.RepoFacts
+    packs: list[Any] = field(default_factory=list)  # packs.Pack
+    hints: list[Any] = field(default_factory=list)  # packs.Hint
+    advisories: list[Any] = field(default_factory=list)  # packs.Advisory
     app_map: dict[str, Any] = field(default_factory=dict)
     explorer: dict[str, Any] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)

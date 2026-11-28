@@ -134,7 +134,11 @@ def test_full_scan_with_scripted_agents(tmp_path: Path):
     assert "(validated)" not in (ctx.repo_dir / "server.js").read_text()  # the rejected attempt was rolled back
 
     report = (ctx.root / "report.md").read_text(encoding="utf-8")
-    assert "fixed 2" in report and "→ 100/100" in report
-    assert json.loads((ctx.root / "findings.json").read_text())[0]["status"] == "fixed"
+    assert "fixed 2" in report and "Configuration findings" in report
+    saved = json.loads((ctx.root / "findings.json").read_text())
+    assert saved["findings"][0]["status"] == "fixed"
+    assert saved["score_after"]["security"] == 100 and saved["score_after"]["overall"] > saved["score_before"]["overall"]
+    assert {"no_tests", "no_ci"} <= {a["check"] for a in saved["advisories"]}
+    assert any(h["check"] == "leaked_secret" for h in saved["hints"])  # the admin key in app.js
     events = [json.loads(line)["kind"] for line in (ctx.root / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
     assert events.count("app_crash") >= 2  # the crash proof really crashed the app

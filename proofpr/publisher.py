@@ -23,6 +23,10 @@ def owner_repo(url: str) -> str:
     return m.group(1)
 
 
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")[:300]
+
+
 def _excerpt(text: str, limit: int = 1800) -> str:
     text = text.strip()
     return text if len(text) <= limit else "...\n" + text[-limit:]
@@ -32,7 +36,7 @@ def pr_body(ctx: ScanContext, before: dict, after: dict, cost: float, minutes: f
     fixed = [f for f in ctx.findings if f.status == "fixed"]
     unfixed = [f for f in ctx.findings if f.status != "fixed"]
     lines = [
-        f"## ProofPR found {len(ctx.findings)} proven problems and fixed {len(fixed)}",
+        f"## ProofPR found {len(ctx.findings)} proven problem{'s' if len(ctx.findings) != 1 else ''} and fixed {len(fixed)}",
         "",
         f"**Production Readiness Score: {before['overall']}/100 → {after['overall']}/100**",
         "",
@@ -56,6 +60,18 @@ def pr_body(ctx: ScanContext, before: dict, after: dict, cost: float, minutes: f
         lines += _finding_section(f, fixed=True)
     for f in unfixed:
         lines += _finding_section(f, fixed=False)
+    if ctx.advisories:
+        lines += [
+            "",
+            "### Configuration findings (not changed automatically)",
+            "",
+            "These come straight from your repository's files, so they need no test to prove them.",
+            "",
+            "| Finding | Severity | Evidence | What to do |",
+            "| --- | --- | --- | --- |",
+        ]
+        for a in ctx.advisories:
+            lines.append(f"| {a.title} | {a.severity} | {_cell(a.evidence)} | {_cell(a.recommendation)} |")
     lines += [
         "",
         "---",

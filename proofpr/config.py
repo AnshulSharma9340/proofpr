@@ -14,16 +14,6 @@ RUNNER_IMAGE = "proofpr-runner:0.1"
 
 SEVERITY_WEIGHTS = {"critical": 40, "high": 25, "medium": 15, "low": 5}
 
-# Phase 0 checks and the pack each belongs to.
-CHECK_PACKS = {
-    "leaked_secret": "security",
-    "idor": "security",
-    "no_rate_limit": "security",
-    "double_submit": "api",
-    "crash_on_bad_input": "api",
-    "other": "other",
-}
-
 
 @dataclass
 class ScanConfig:
@@ -33,4 +23,5 @@ class ScanConfig:
     effort: str = "high"
     open_pr: bool = True
     keep_sandbox: bool = False
+    packs: list[str] | None = None  # None = every available pack
     workdir: Path = field(default_factory=lambda: Path("scans").resolve())

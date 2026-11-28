@@ -121,15 +121,18 @@ def test_agent_loop_detector_stops_a_stuck_agent(tmp_path: Path):
     assert agent.run("go").status == "loop"
 
 
-def _finding(fid, check, severity, status="proven"):
-    return Finding(fid, check, "t", severity, "x", "e", "d", "p", status=status)
+def _finding(fid, check, severity, pack, status="proven"):
+    return Finding(fid, check, "t", severity, "x", "e", "d", "p", pack=pack, status=status)
 
 
 def test_scoring_before_and_after():
-    findings = [_finding("F1", "idor", "critical", "fixed"), _finding("F2", "crash_on_bad_input", "high")]
-    before, after = score(findings, False), score(findings, True)
-    assert before["security"] == 60 and before["api"] == 75
-    assert after["security"] == 100 and after["api"] == 75
+    from proofpr.packs import Advisory
+    findings = [_finding("F1", "idor", "critical", "security", "fixed"), _finding("F2", "crash_on_bad_input", "high", "api")]
+    advisories = [Advisory("no_ci", "ops", "No CI", "low", "repo", "e", "ev", "r")]
+    packs = ["security", "api", "ops"]
+    before, after = score(findings, advisories, packs, False), score(findings, advisories, packs, True)
+    assert before["security"] == 60 and before["api"] == 75 and before["ops"] == 95
+    assert after["security"] == 100 and after["api"] == 75 and after["ops"] == 95
     assert after["overall"] > before["overall"]
 
 

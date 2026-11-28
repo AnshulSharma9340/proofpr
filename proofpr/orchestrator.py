@@ -10,8 +10,12 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+import httpx
+
 from . import agents, scoring, store
+from .analysis import analyze, fake_env_value, static_map
 from .config import ScanConfig
+from .packs import Advisory, Probe, default_packs
 from .context import Finding, ScanContext
 from .explorer import error_signatures, explore
 from .harness.guardrails import Budget, BudgetExceeded
@@ -67,9 +71,16 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
     try:
         log("1/8 Connect: cloning the repo")
         clone(ctx)
+        ctx.facts = analyze(ctx.repo_dir)
+        ctx.packs = select_packs(cfg)
+        for pack in ctx.packs:
+            ctx.advisories += pack.advisories(ctx.facts)
+        log(f"  {ctx.facts.framework} app, {len(ctx.facts.routes)} routes, {len(ctx.facts.env_vars)} env vars, "
+            f"{len(ctx.advisories)} configuration findings")
 
         log("2/8 Map: reading the code")
-        ctx.app_map = agents.run_mapper(ctx, llm)
+        base_map = static_map(ctx.facts)
+        ctx.app_map = merge_maps(base_map, agents.run_mapper(ctx, llm, base_map))
         (ctx.root / "app_map.json").write_text(json.dumps(ctx.app_map, indent=2), encoding="utf-8")
 
         log("3/8 Boot: starting the app in a Docker sandbox")
@@ -79,10 +90,12 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
             port=_int(ctx.app_map.get("internal_port")),
             health_path=ctx.app_map.get("health_path"),
             env={k: str(v) for k, v in (ctx.app_map.get("env_vars") or {}).items() if k != "PORT"},
+            facts=ctx.facts,
         )
         ok, build_log = ctx.sandbox.build()
         (ctx.evidence_dir / "build.log").write_text(build_log, encoding="utf-8")
         if not ok or not ctx.sandbox.fresh_app():
+            ctx.advisories.append(boot_failure(build_log if not ok else ctx.sandbox.logs(80)))
             ctx.notes.append("The app did not build or start in the sandbox, so no runtime checks ran.")
             raise RuntimeError("boot failed: see evidence/build.log and the app logs")
         log(f"  app is up at {ctx.sandbox.host_url}")
@@ -91,6 +104,10 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
         ctx.explorer = explore(ctx.sandbox.host_url, ctx.evidence_dir / "screenshots", tag="before")
         (ctx.root / "explorer.json").write_text(json.dumps(ctx.explorer, indent=2), encoding="utf-8")
         baseline_errors = error_signatures(ctx.explorer)
+        probe = Probe(base_url=ctx.sandbox.host_url, explorer=ctx.explorer, http=httpx.request)
+        for pack in ctx.packs:
+            ctx.hints += pack.hints(ctx.facts, probe)
+        log(f"  {len(ctx.hints)} leads for the Tester")
 
         log("5/8 Prove: the Tester looks for problems and proves each one")
         result = agents.run_tester(ctx, llm)
@@ -112,8 +129,9 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
         ctx.trace.write("scan_error", error=f"{type(e).__name__}: {e}")
         log(f"  stopped by an error: {type(e).__name__}: {e}")
 
-    before = scoring.score(ctx.findings, after_fixes=False)
-    after = scoring.score(ctx.findings, after_fixes=True)
+    pack_names = [p.name for p in ctx.packs] or ["security", "api", "ops"]
+    before = scoring.score(ctx.findings, ctx.advisories, pack_names, after_fixes=False)
+    after = scoring.score(ctx.findings, ctx.advisories, pack_names, after_fixes=True)
     minutes = (time.time() - started) / 60
     body = pr_body(ctx, before, after, budget.spent_usd, minutes)
     if ctx.notes:
@@ -132,7 +150,13 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
     else:
         log("8/8 Publish: skipped (no fixes, or --no-pr)")
 
-    (ctx.root / "findings.json").write_text(json.dumps([asdict(f) for f in ctx.findings], indent=2), encoding="utf-8")
+    (ctx.root / "findings.json").write_text(json.dumps({
+        "findings": [asdict(f) for f in ctx.findings],
+        "advisories": [asdict(a) for a in ctx.advisories],
+        "hints": [asdict(h) for h in ctx.hints],
+        "score_before": before,
+        "score_after": after,
+    }, indent=2), encoding="utf-8")
     store.save(cfg.workdir / "proofpr.db", ctx, status=status, started=started, finished=time.time(),
                cost=budget.spent_usd, before=before["overall"], after=after["overall"], pr_url=pr_url)
     if ctx.sandbox and not cfg.keep_sandbox:
@@ -226,6 +250,39 @@ def mechanical_checks(ctx: ScanContext, finding: Finding, baseline_errors: set[s
         return False, "The browser crawl shows new errors after the fix:\n" + "\n".join(sorted(new_errors))
     lines.append("- the browser crawl shows no new errors")
     return True, "\n".join(lines)
+
+
+def select_packs(cfg: ScanConfig):
+    packs = default_packs()
+    if cfg.packs:
+        packs = [p for p in packs if p.name in cfg.packs]
+    return packs
+
+
+def merge_maps(base: dict, llm_map: dict) -> dict:
+    """The Mapper's answers win; static analysis fills the gaps (and supplies fake env values)."""
+    merged = dict(base)
+    for key, value in (llm_map or {}).items():
+        if value not in (None, "", [], {}):
+            merged[key] = value
+    env = dict(base.get("env_vars") or {})
+    llm_env = (llm_map or {}).get("env_vars") or {}
+    if isinstance(llm_env, dict):
+        env.update({k: str(v) for k, v in llm_env.items() if v not in (None, "")})
+    elif isinstance(llm_env, list):
+        env.update({k: fake_env_value(k) for k in llm_env if isinstance(k, str) and k not in env})
+    merged["env_vars"] = env
+    merged["source"] = "mapper agent + static analysis" if llm_map else "static analysis (mapper unavailable)"
+    return merged
+
+
+def boot_failure(log_tail: str) -> Advisory:
+    return Advisory(
+        "boot_failure", "ops", "The app does not start from a clean checkout", "high", "build / start",
+        "A fresh copy of this repository could not be built and started. New deployments or teammates will hit the same wall.",
+        log_tail.strip()[-1500:] or "no output",
+        "Make `npm install && npm run build && npm start` (or the Dockerfile) work from a clean clone; document required env vars.",
+    )
 
 
 def _reset(ctx: ScanContext, base: str) -> None:

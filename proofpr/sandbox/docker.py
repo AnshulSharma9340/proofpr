@@ -1,14 +1,16 @@
 """The Docker sandbox: every piece of the target app's code runs here, never on the host.
 
-- The app runs in its own container on a per-scan network, with CPU, memory and
-  process limits, no privileges, and its port published only to 127.0.0.1.
-- Proof tests run in a separate runner container on the same network.
+- The app runs in containers on a per-scan network, with CPU, memory and process limits,
+  no privileges, and ports published only to 127.0.0.1.
+- Databases (Postgres, MySQL, MongoDB, Redis) and a third-party stub run beside it.
+- Proof tests and load tests run in a separate runner container on the same network.
 - Shell commands for the Fixer run in a throwaway container with no network.
+- Phase 2: the app can run as N replicas behind an nginx load balancer.
 """
 
 from __future__ import annotations
 
-import io
+import json
 import re
 import time
 from pathlib import Path
@@ -20,30 +22,28 @@ from docker.types import Mount
 
 from ..config import RUNNER_IMAGE
 from ..harness.trace import Trace
+from .images import LOADGEN, RUNNER_DOCKERFILE, STUB_DOCKERFILE, STUB_SERVER, context_tar, generate_dockerfile
 
-RUNNER_DOCKERFILE = b"""
-FROM python:3.12-slim
-RUN pip install --no-cache-dir pytest==8.3.4 httpx==0.28.1
-ENV PYTHONDONTWRITEBYTECODE=1
-WORKDIR /proofs
-"""
+STUB_IMAGE = "proofpr-stub:0.1"
+LB_IMAGE = "nginx:1.27-alpine"
 
-LIMITS = dict(
-    mem_limit="768m",
-    nano_cpus=1_500_000_000,
-    pids_limit=512,
-    security_opt=["no-new-privileges"],
-)
+LIMITS = dict(mem_limit="768m", nano_cpus=1_500_000_000, pids_limit=512, security_opt=["no-new-privileges"])
 
-GENERATED_DOCKERFILE = """FROM node:22-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm install --omit=dev
-COPY . .
-ENV PORT={port}
-EXPOSE {port}
-CMD ["npm", "start"]
-"""
+SERVICES = {
+    "postgres": {"image": "postgres:16-alpine", "alias": "proofpr-postgres", "port": 5432,
+                 "env": {"POSTGRES_USER": "proofpr", "POSTGRES_PASSWORD": "proofpr", "POSTGRES_DB": "app"},
+                 "url": "postgres://proofpr:proofpr@proofpr-postgres:5432/app",
+                 "ready": ["pg_isready", "-U", "proofpr", "-d", "app"]},
+    "mysql": {"image": "mysql:8.4", "alias": "proofpr-mysql", "port": 3306,
+              "env": {"MYSQL_ROOT_PASSWORD": "proofpr", "MYSQL_DATABASE": "app", "MYSQL_USER": "proofpr", "MYSQL_PASSWORD": "proofpr"},
+              "url": "mysql://proofpr:proofpr@proofpr-mysql:3306/app",
+              "ready": ["mysqladmin", "ping", "-h", "127.0.0.1", "-uproofpr", "-pproofpr"]},
+    "mongodb": {"image": "mongo:7", "alias": "proofpr-mongo", "port": 27017, "env": {},
+                "url": "mongodb://proofpr-mongo:27017/app", "ready": None},
+    "redis": {"image": "redis:7-alpine", "alias": "proofpr-redis", "port": 6379, "env": {},
+              "url": "redis://proofpr-redis:6379", "ready": ["redis-cli", "ping"]},
+}
+DIRECTIVE_RE = re.compile(r"^#\s*proofpr:\s*([a-z_]+)\s*=\s*(\S+)", re.M)
 
 
 class Sandbox:
@@ -57,39 +57,118 @@ class Sandbox:
         self.prefix = f"proofpr-{scan_id}"
         self.image_tag = f"{self.prefix}-app:latest"
         self.app_name = f"{self.prefix}-app"
+        self.lb_name = f"{self.prefix}-lb"
+        self.stub_name = f"{self.prefix}-stub"
         self.network = None
         self.port = 3000
         self.health_path = "/"
         self.env: dict[str, str] = {}
+        self.facts = None
+        self.replicas = 1
+        self.services: list[str] = []
         self.crash_count = 0
 
     # ---------- setup ----------
 
     def setup(self) -> None:
         self.network = self.client.networks.create(f"{self.prefix}-net", driver="bridge")
-        try:
-            self.client.images.get(RUNNER_IMAGE)
-        except NotFound:
-            self.trace.log("  building the proof-test runner image (first run only)...")
-            self.client.images.build(fileobj=io.BytesIO(RUNNER_DOCKERFILE), tag=RUNNER_IMAGE, rm=True)
+        self._ensure_image(RUNNER_IMAGE, {"Dockerfile": RUNNER_DOCKERFILE}, "proof-test runner")
+        self._ensure_image(STUB_IMAGE, {"Dockerfile": STUB_DOCKERFILE, "stub.py": STUB_SERVER}, "third-party stub")
+        (self.proofs_dir / "_proofpr_loadgen.py").write_text(LOADGEN, encoding="utf-8")
+        self._run_aliased(STUB_IMAGE, self.stub_name, "proofpr-stub", ports={"8080/tcp": ("127.0.0.1", None)})
 
-    def configure(self, port: int | None, health_path: str | None, env: dict[str, str] | None) -> None:
+    def _ensure_image(self, tag: str, files: dict[str, str], label: str) -> None:
+        try:
+            self.client.images.get(tag)
+        except NotFound:
+            self.trace.log(f"  building the {label} image (first run only)...")
+            self.client.images.build(fileobj=context_tar(files), custom_context=True, tag=tag, rm=True)
+
+    def configure(self, port: int | None, health_path: str | None, env: dict[str, str] | None, facts=None) -> None:
+        self.facts = facts
         dockerfile = self.repo_dir / "Dockerfile"
         if dockerfile.exists():
             m = re.search(r"^\s*EXPOSE\s+(\d+)", dockerfile.read_text(encoding="utf-8", errors="ignore"), re.M)
             if m:
                 self.port = int(m.group(1))
-        if port and not dockerfile.exists():
+            elif port:
+                self.port = port
+        elif port:
             self.port = port
-        self.health_path = health_path or "/"
-        self.env = {"PORT": str(self.port), **(env or {})}
+        self.health_path = health_path if isinstance(health_path, str) and health_path.startswith("/") else "/"
+        self.env = {**(env or {}), "PORT": str(self.port)}
+        self._start_services()
+
+    def _start_services(self) -> None:
+        wanted = set()
+        stores = set(self.facts.data_stores) if self.facts is not None else set()
+        if stores & {"postgres", "prisma", "drizzle", "sequelize", "typeorm"}:
+            wanted.add(self._sql_flavour())
+        if "mongodb" in stores:
+            wanted.add("mongodb")
+        if "redis" in stores:
+            wanted.add("redis")
+        if "mysql" in stores:
+            wanted.add("mysql")
+        for name in sorted(wanted):
+            spec = SERVICES[name]
+            self.trace.log(f"  starting {name} for the app")
+            self._run_aliased(spec["image"], f"{self.prefix}-{name}", spec["alias"], environment=spec["env"])
+            self.services.append(name)
+            for key in list(self.env):
+                if self._is_url_for(key, name):
+                    self.env[key] = spec["url"]
+            if name in ("postgres", "mysql") and "DATABASE_URL" not in self.env:
+                self.env["DATABASE_URL"] = spec["url"]
+        for name in self.services:
+            self._wait_service(name)
+
+    def _sql_flavour(self) -> str:
+        schema = self.repo_dir / "prisma" / "schema.prisma"
+        if schema.exists():
+            text = schema.read_text(encoding="utf-8", errors="ignore")
+            if 'provider = "mysql"' in text:
+                return "mysql"
+        return "postgres"
+
+    @staticmethod
+    def _is_url_for(key: str, service: str) -> bool:
+        k = key.upper()
+        return {
+            "postgres": "DATABASE_URL" in k or "POSTGRES" in k or k == "PG_URL",
+            "mysql": "DATABASE_URL" in k or "MYSQL" in k,
+            "mongodb": "MONGO" in k,
+            "redis": "REDIS" in k,
+        }[service]
+
+    def _wait_service(self, name: str, timeout: float = 90) -> None:
+        spec = SERVICES[name]
+        if not spec["ready"]:
+            time.sleep(3)
+            return
+        container = self.client.containers.get(f"{self.prefix}-{name}")
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if container.exec_run(spec["ready"]).exit_code == 0:
+                return
+            time.sleep(1.5)
+        self.trace.write("service_not_ready", service=name)
+
+    def _run_aliased(self, image: str, name: str, alias: str, **kwargs):
+        self._remove(name)
+        endpoint = self.client.api.create_endpoint_config(aliases=[alias])
+        return self.client.containers.run(
+            image, name=name, detach=True, network=self.network.name,
+            networking_config={self.network.name: endpoint}, **LIMITS, **kwargs,
+        )
 
     def build(self) -> tuple[bool, str]:
         """Build the app image from the repo. Returns (ok, build log)."""
         dockerfile = "Dockerfile"
         if not (self.repo_dir / "Dockerfile").exists():
             dockerfile = ".proofpr.Dockerfile"
-            (self.repo_dir / dockerfile).write_text(GENERATED_DOCKERFILE.format(port=self.port), encoding="utf-8")
+            text = generate_dockerfile(self.facts, self.port, {k: v for k, v in self.env.items() if k != "PORT"})
+            (self.repo_dir / dockerfile).write_text(text, encoding="utf-8")
             exclude = self.repo_dir / ".git" / "info" / "exclude"
             if exclude.exists() and dockerfile not in exclude.read_text(encoding="utf-8"):
                 with exclude.open("a", encoding="utf-8") as f:
@@ -102,53 +181,88 @@ class Sandbox:
         except BuildError as e:
             return False, _join_build_log(e.build_log) + f"\n{e.msg}"
 
-    # ---------- the app container ----------
+    # ---------- the app ----------
+
+    def app_names(self) -> list[str]:
+        return [self.app_name] if self.replicas == 1 else [f"{self.app_name}-{i}" for i in range(1, self.replicas + 1)]
 
     def start_app(self) -> None:
-        self._remove(self.app_name)
+        for c in self.client.containers.list(all=True, filters={"name": self.app_name}):
+            c.remove(force=True)
+        self._remove(self.lb_name)
+        publish = self.replicas == 1
+        for name in self.app_names():
+            self.client.containers.run(
+                self.image_tag, name=name, detach=True, network=self.network.name, environment=self.env,
+                ports={f"{self.port}/tcp": ("127.0.0.1", None)} if publish else None, **LIMITS,
+            )
+        if self.replicas > 1:
+            self._start_lb()
+
+    def _start_lb(self) -> None:
+        upstreams = "\n".join(f"    server {n}:{self.port};" for n in self.app_names())
+        conf = (
+            f"upstream app {{\n{upstreams}\n}}\n"
+            "server {\n  listen 80;\n  client_max_body_size 20m;\n"
+            "  location / {\n    proxy_pass http://app;\n    proxy_set_header Host $host;\n"
+            "    proxy_set_header X-Forwarded-For $remote_addr;\n    proxy_next_upstream off;\n  }\n}\n"
+        )
+        conf_file = self.evidence_dir / "lb.conf"
+        conf_file.write_text(conf, encoding="utf-8")
         self.client.containers.run(
-            self.image_tag,
-            name=self.app_name,
-            detach=True,
-            network=self.network.name,
-            environment=self.env,
-            ports={f"{self.port}/tcp": ("127.0.0.1", None)},
+            LB_IMAGE, name=self.lb_name, detach=True, network=self.network.name,
+            ports={"80/tcp": ("127.0.0.1", None)},
+            mounts=[Mount(target="/etc/nginx/conf.d/default.conf", source=str(conf_file), type="bind", read_only=True)],
             **LIMITS,
         )
 
     @property
     def internal_url(self) -> str:
-        return f"http://{self.app_name}:{self.port}"
+        return f"http://{self.lb_name}:80" if self.replicas > 1 else f"http://{self.app_name}:{self.port}"
 
     @property
     def host_url(self) -> str:
-        c = self.client.containers.get(self.app_name)
+        name, port = (self.lb_name, 80) if self.replicas > 1 else (self.app_name, self.port)
+        return f"http://127.0.0.1:{self._host_port(name, port)}"
+
+    def _host_port(self, name: str, port: int) -> str:
+        c = self.client.containers.get(name)
         c.reload()
-        binding = c.attrs["NetworkSettings"]["Ports"][f"{self.port}/tcp"][0]
-        return f"http://127.0.0.1:{binding['HostPort']}"
+        return c.attrs["NetworkSettings"]["Ports"][f"{port}/tcp"][0]["HostPort"]
 
     def is_running(self) -> bool:
+        names = self.app_names() + ([self.lb_name] if self.replicas > 1 else [])
         try:
-            c = self.client.containers.get(self.app_name)
-            c.reload()
-            return c.status == "running"
+            for name in names:
+                c = self.client.containers.get(name)
+                c.reload()
+                if c.status != "running":
+                    return False
+            return True
         except NotFound:
             return False
 
-    def wait_healthy(self, timeout: float = 60) -> bool:
+    def wait_healthy(self, timeout: float = 90) -> bool:
         deadline = time.time() + timeout
+        targets = self.app_names()
         while time.time() < deadline:
             if not self.is_running():
-                return False
+                time.sleep(1)
+                if not self.is_running():
+                    return False
             try:
-                httpx.get(self.host_url + self.health_path, timeout=3)
-                return True  # any HTTP answer means the server is up
+                if self.replicas == 1:
+                    httpx.get(self.host_url + self.health_path, timeout=3)
+                else:  # every replica must answer through the load balancer
+                    for _ in targets:
+                        httpx.get(self.host_url + self.health_path, timeout=3)
+                return True
             except (httpx.HTTPError, KeyError, IndexError, TypeError):
                 time.sleep(1)
         return False
 
     def fresh_app(self) -> bool:
-        """Recreate the app container from its image: clean state for the next test."""
+        """Recreate the app containers from the image: clean state for the next test."""
         self.start_app()
         return self.wait_healthy()
 
@@ -163,23 +277,69 @@ class Sandbox:
         self.fresh_app()
         return True
 
+    def restart_app(self) -> None:
+        """Restart (not recreate) every replica: in-memory state is lost, files on disk survive."""
+        for name in self.app_names():
+            self.client.containers.get(name).restart(timeout=5)
+        self.wait_healthy()
+
     def logs(self, tail: int = 200) -> str:
-        try:
-            c = self.client.containers.get(self.app_name)
-            return c.logs(tail=tail).decode("utf-8", errors="replace")
-        except NotFound:
-            return "(app container not found)"
+        parts = []
+        for name in self.app_names():
+            try:
+                text = self.client.containers.get(name).logs(tail=tail).decode("utf-8", errors="replace")
+            except NotFound:
+                text = "(container not found)"
+            parts.append(text if self.replicas == 1 else f"--- {name} ---\n{text}")
+        return "\n".join(parts)
+
+    # ---------- directives (test preconditions) ----------
+
+    def directives_of(self, test_file: str) -> dict[str, str]:
+        path = self.proofs_dir / test_file
+        head = "\n".join(path.read_text(encoding="utf-8", errors="ignore").split("\n")[:20]) if path.exists() else ""
+        return {k: v for k, v in DIRECTIVE_RE.findall(head)}
+
+    def apply_directives(self, d: dict[str, str]) -> None:
+        replicas = int(d.get("replicas", "1"))
+        self.replicas = max(1, min(replicas, 4))
+
+    def stub(self, **params) -> dict:
+        url = f"http://127.0.0.1:{self._host_port(self.stub_name, 8080)}"
+        path = "/__proofpr/reset" if params.get("reset") else "/__proofpr/config"
+        query = {k: v for k, v in params.items() if k != "reset"}
+        return httpx.get(url + path, params=query, timeout=5).json()
+
+    def after_start_directives(self, d: dict[str, str]) -> None:
+        if "dependency_delay_ms" in d or "dependency_status" in d:
+            self.stub(delay_ms=int(d.get("dependency_delay_ms", 0)), status=int(d.get("dependency_status", 200)))
+
+    def reset_directives(self) -> None:
+        self.stub(reset=True)
+        if self.replicas != 1:
+            self.replicas = 1
+            self.fresh_app()
 
     # ---------- runner and shell ----------
 
     def run_pytest(self, test_file: str, timeout: int = 180) -> tuple[int, str]:
         """Run one proof/smoke test file in the runner container. Returns (exit code, output)."""
         command = ["pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rA", f"/proofs/{test_file}"]
+        return self._runner(command, timeout)
+
+    def load_test(self, method: str, path: str, body: str, headers: dict, steps: str, seconds: float) -> list[dict]:
+        command = ["python", "/proofs/_proofpr_loadgen.py", "--url", self.internal_url + path, "--method", method,
+                   "--body", body, "--headers", json.dumps(headers), "--steps", steps, "--seconds", str(seconds)]
+        code, output = self._runner(command, timeout=int(seconds * len(steps.split(",")) + 60))
+        try:
+            return json.loads(output.strip().split("\n")[-1])
+        except json.JSONDecodeError:
+            return [{"error": output[-2000:]}]
+
+    def _runner(self, command: list[str], timeout: int) -> tuple[int, str]:
         return self._run_container(
-            RUNNER_IMAGE,
-            command,
-            network=self.network.name,
-            environment={"BASE_URL": self.internal_url},
+            RUNNER_IMAGE, command, network=self.network.name,
+            environment={"BASE_URL": self.internal_url, "STUB_URL": "http://proofpr-stub:8080"},
             mounts=[Mount(target="/proofs", source=str(self.proofs_dir), type="bind", read_only=True)],
             timeout=timeout,
         )
@@ -187,10 +347,7 @@ class Sandbox:
     def run_shell(self, command: str, timeout: int = 120) -> tuple[int, str]:
         """Run a shell command against the repo in a throwaway container with no network."""
         return self._run_container(
-            self.image_tag,
-            ["sh", "-c", command],
-            network_mode="none",
-            working_dir="/work",
+            self.image_tag, ["sh", "-c", command], network_mode="none", working_dir="/work",
             mounts=[Mount(target="/work", source=str(self.repo_dir), type="bind", read_only=False)],
             timeout=timeout,
         )
@@ -199,8 +356,7 @@ class Sandbox:
         container = self.client.containers.run(image, command, detach=True, **LIMITS, **kwargs)
         try:
             try:
-                status = container.wait(timeout=timeout)
-                code = status.get("StatusCode", 1)
+                code = container.wait(timeout=timeout).get("StatusCode", 1)
             except Exception:
                 container.kill()
                 code = 124
@@ -214,8 +370,7 @@ class Sandbox:
     # ---------- teardown ----------
 
     def teardown(self) -> None:
-        self._remove(self.app_name)
-        for c in self.client.containers.list(all=True, filters={"network": f"{self.prefix}-net"}):
+        for c in self.client.containers.list(all=True, filters={"name": self.prefix}):
             c.remove(force=True)
         if self.network is not None:
             try:

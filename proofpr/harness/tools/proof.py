@@ -38,16 +38,26 @@ def classify(code: int, output: str) -> str:
 
 
 def run_test(ctx: ScanContext, name: str) -> tuple[str, str]:
-    """Run a test against a freshly started app. Returns (classification, output)."""
-    if not (ctx.proofs_dir / test_file(name)).exists():
+    """Run a test against a freshly started app, honouring its `# proofpr:` directives.
+    Returns (classification, output)."""
+    file = test_file(name)
+    if not (ctx.proofs_dir / file).exists():
         raise ToolError(f"No test named `{name}`. Write it first.")
     sb = ctx.sandbox
-    if not sb.fresh_app():
-        raise ToolError("The app did not start. Check get_app_logs.")
-    code, output = sb.run_pytest(test_file(name))
-    crashed = sb.ensure_running()
-    if crashed:
-        output += "\n[harness] The app process crashed during this test (crash log saved)."
+    directives = sb.directives_of(file)
+    sb.apply_directives(directives)
+    try:
+        if not sb.fresh_app():
+            raise ToolError("The app did not start. Check get_app_logs.")
+        sb.after_start_directives(directives)
+        code, output = sb.run_pytest(file)
+        if sb.ensure_running():
+            output += "\n[harness] The app process crashed during this test (crash log saved)."
+    finally:
+        if directives:
+            sb.reset_directives()
+    if directives:
+        output = f"[harness] ran with {', '.join(f'{k}={v}' for k, v in directives.items())}\n" + output
     return classify(code, output), output
 
 

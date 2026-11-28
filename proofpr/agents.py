@@ -6,20 +6,38 @@ import json
 from pathlib import Path
 
 from .context import Finding, ScanContext
+from .harness.guardrails import BudgetExceeded
 from .harness.llm import LLM
 from .harness.loop import Agent, AgentResult
 from .harness.tools import Tool, ToolError, obj
 from .harness.tools.app import app_tools, shell_tool
 from .harness.tools.files import file_tools
 from .harness.tools.proof import proof_tools, run_test, test_file
+from .packs import pack_of
 
 ROLES = Path(__file__).parent / "harness" / "roles"
 SEVERITIES = ["critical", "high", "medium", "low"]
-CHECKS = ["leaked_secret", "idor", "no_rate_limit", "double_submit", "crash_on_bad_input", "other"]
 
 
 def _prompt(name: str) -> str:
     return (ROLES / f"{name}.md").read_text(encoding="utf-8")
+
+
+def tester_prompt(ctx: ScanContext) -> str:
+    groups = []
+    for pack in ctx.packs:
+        if not pack.checks:
+            continue
+        lines = [f"### {pack.title}"]
+        for c in pack.checks:
+            lines.append(f"- `{c.id}` ({c.title}; usually {c.default_severity}): {c.guidance}")
+        groups.append("\n".join(lines))
+    directives = ""
+    tools = {t for p in ctx.packs for t in p.tester_tools}
+    if tools:
+        from .stress_tools import DIRECTIVES_HELP
+        directives = DIRECTIVES_HELP
+    return _prompt("tester").replace("{checks}", "\n\n".join(groups)).replace("{directives}", directives)
 
 
 def _finish_tool(agent: Agent, description: str = "Call when the task is complete.") -> Tool:
@@ -31,7 +49,7 @@ def _finish_tool(agent: Agent, description: str = "Call when the task is complet
 
 # ---------------- Mapper ----------------
 
-def run_mapper(ctx: ScanContext, llm: LLM) -> dict:
+def run_mapper(ctx: ScanContext, llm: LLM, base_map: dict | None = None) -> dict:
     agent = Agent("mapper", _prompt("mapper"), [], llm, ctx.trace, finish_tool="submit_app_map")
 
     def submit(inp: dict) -> str:
@@ -44,14 +62,28 @@ def run_mapper(ctx: ScanContext, llm: LLM) -> dict:
                  ["app_map"]),
              submit),
     ]
-    result = agent.run("Map this repository. The repository root is the current folder for every file tool.")
+    task = "Map this repository. The repository root is the current folder for every file tool."
+    if base_map:
+        task += (
+            "\n\nProofPR's static analysis already found the following. Check it, correct anything wrong, "
+            "and fill in what it could not know (auth flow, test accounts, purposes of routes):\n```json\n"
+            + json.dumps(base_map, indent=2)[:20000] + "\n```"
+        )
+    try:
+        result = agent.run(task)
+    except BudgetExceeded:
+        raise
+    except Exception as e:  # a failed Mapper must not stop the scan: static analysis is the fallback
+        ctx.trace.write("mapper_error", error=f"{type(e).__name__}: {e}")
+        return {}
     return result.result if result.status == "done" and isinstance(result.result, dict) else {}
 
 
 # ---------------- Tester ----------------
 
 def run_tester(ctx: ScanContext, llm: LLM) -> AgentResult:
-    agent = Agent("tester", _prompt("tester"), [], llm, ctx.trace)
+    agent = Agent("tester", tester_prompt(ctx), [], llm, ctx.trace)
+    check_ids = [c.id for p in ctx.packs for c in p.checks] + ["other"]
 
     def register_smoke_test(inp: dict) -> str:
         name = inp["name"]
@@ -82,18 +114,23 @@ def run_tester(ctx: ScanContext, llm: LLM) -> AgentResult:
             explanation=inp["explanation"],
             technical_details=inp["technical_details"],
             proof_test=name,
+            pack=pack_of(inp["check"], ctx.packs),
             proof_output=outputs[0],
         )
         ctx.findings.append(finding)
         ctx.trace.log(f"  proven {finding.id} [{finding.severity}] {finding.title}")
         return f"Recorded as {finding.id}: proven (failed twice on a fresh app)."
 
-    agent.tools = file_tools(ctx.repo_dir) + app_tools(ctx) + proof_tools(ctx) + [
+    extra = []
+    if any(p.tester_tools for p in ctx.packs):
+        from .stress_tools import stress_tools
+        extra = stress_tools(ctx)
+    agent.tools = file_tools(ctx.repo_dir) + app_tools(ctx) + proof_tools(ctx) + extra + [
         Tool("register_smoke_test", "Register a saved test as a smoke test. It must pass on the current app.",
              obj({"name": {"type": "string"}}, ["name"]), register_smoke_test),
         Tool("report_finding", "Report a proven problem. The harness reruns the proof test twice and records it only if it fails both times.",
              obj({
-                 "check": {"type": "string", "enum": CHECKS},
+                 "check": {"type": "string", "enum": check_ids},
                  "title": {"type": "string", "description": "Short title, e.g. 'Any user can read other users' notes'."},
                  "severity": {"type": "string", "enum": SEVERITIES},
                  "location": {"type": "string", "description": "File and route, e.g. server.js GET /api/notes/:id"},
@@ -106,9 +143,11 @@ def run_tester(ctx: ScanContext, llm: LLM) -> AgentResult:
     ]
 
     scripts = ctx.explorer.get("scripts", [])
+    leads = "\n".join(f"- `{h.check}` at {h.where}: {h.evidence}" for h in ctx.hints) or "(none)"
     task = "\n\n".join([
         "Test this app. It is running now inside the sandbox.",
         "## App map\n```json\n" + json.dumps(ctx.app_map, indent=2)[:30000] + "\n```",
+        "## Leads from deterministic checks (confirm or discard each)\n" + leads,
         "## Explorer report (headless browser crawl)\n```json\n"
         + json.dumps(ctx.explorer.get("pages", []), indent=2)[:15000] + "\n```",
         "## JavaScript the browser downloads\n" + "\n\n".join(
