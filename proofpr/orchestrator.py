@@ -142,7 +142,19 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
         if fix and ctx.findings:
             log("6-7/8 Fix and verify")
             for finding in sorted(ctx.findings, key=lambda f: SEVERITY_ORDER.get(f.severity, 9)):
-                fix_one(ctx, llm, finding, baseline_errors)
+                try:
+                    fix_one(ctx, llm, finding, baseline_errors)
+                except BudgetExceeded:
+                    raise
+                except Exception as e:  # one broken fix must not stop the others
+                    finding.status = "unfixed"
+                    finding.last_feedback = f"harness error: {type(e).__name__}: {e}"
+                    ctx.trace.write("fix_error", finding=finding.id, error=finding.last_feedback)
+                    log(f"  {finding.id} skipped after a harness error: {type(e).__name__}: {e}")
+                    try:
+                        _reset(ctx, git(ctx.repo_dir, "rev-parse", "HEAD"))
+                    except Exception:
+                        pass
     except BudgetExceeded as e:
         status = "budget"
         ctx.notes.append(str(e))

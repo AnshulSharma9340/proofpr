@@ -82,13 +82,21 @@ def explore(base_url: str, shots_dir: Path, max_pages: int = 15, tag: str = "pag
 
 
 def error_signatures(result: dict) -> set[str]:
-    """Console errors and failed requests, for spotting new ones after a fix."""
+    """Console errors and failed requests, for spotting new ones after a fix.
+    Ports, ids and timestamps are normalised so only genuinely new errors count."""
+    import re
+
+    def norm(text: str) -> str:
+        text = re.sub(r"https?://[^/\s]+", "", text)  # host:port changes between runs
+        return re.sub(r"\d+", "N", text)[:300]
+
     sigs: set[str] = set()
     for page in result.get("pages", []):
+        path = norm(page.get("url", ""))
         if "error" in page:
-            sigs.add(f"page {page['url']} failed to load")
+            sigs.add(f"page {path} failed to load")
         for e in page.get("console_errors", []):
-            sigs.add(f"console: {e}")
+            sigs.add(f"console: {norm(e)}")
         for e in page.get("failed_requests", []):
-            sigs.add(f"request: {e.split('://', 1)[-1].split('/', 1)[-1]}")
+            sigs.add(f"request: {norm(e)}")
     return sigs
