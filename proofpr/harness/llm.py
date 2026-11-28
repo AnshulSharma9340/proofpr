@@ -26,8 +26,9 @@ def cost_of(usage: Any, model: str) -> float:
 
 
 class LLM:
-    def __init__(self, budget: Budget, trace: Trace, effort: str = "high", model: str = MODEL):
-        self.client = anthropic.Anthropic(max_retries=4)
+    def __init__(self, budget: Budget, trace: Trace, effort: str = "high", model: str = MODEL,
+                 client: anthropic.Anthropic | None = None):
+        self.client = client or anthropic.Anthropic(max_retries=4)
         self.budget = budget
         self.trace = trace
         self.effort = effort
