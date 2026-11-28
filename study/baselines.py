@@ -74,13 +74,21 @@ def llm_review(repo: Path, max_cost: float) -> dict:
     from proofpr.harness.tools.files import file_tools
     from proofpr.harness.trace import Trace
 
+    import os
     trace = Trace(repo.parent / f"{repo.name}-llm-baseline.jsonl")
     budget = Budget(max_cost)
     findings: list[dict] = []
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        llm = LLM(budget, trace)
+    else:  # same model through the Claude Code CLI bridge
+        from proofpr.harness.cli_bridge import ClaudeCliLLM
+        llm = ClaudeCliLLM(budget, trace, effort="high", workdir=repo.parent / "cli")
     agent = Agent("llm-baseline", (
         "You review a web app's code for real bugs before launch: security, API robustness, data handling, "
-        "scaling. Read the code and report each problem you believe is real with report_problem. "
-        "You cannot run the app. When done, call finish."), [], LLM(budget, trace), trace)
+        "scaling, concurrency, failure handling. Read the code and report each problem you believe is real with "
+        "report_problem, using a short snake_case `check` name (e.g. idor, sql_injection, missing_auth, "
+        "no_rate_limit, race_condition, missing_timeout). You cannot run the app. When done, call finish."),
+        [], llm, trace)
     agent.tools = file_tools(repo) + [
         Tool("report_problem", "Report one problem.",
              obj({"check": {"type": "string"}, "title": {"type": "string"}, "severity": {"type": "string"},

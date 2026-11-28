@@ -1,0 +1,73 @@
+{
+  "target": "quicknotes",
+  "findings": [
+    {
+      "check": "idor",
+      "title": "GET /api/notes/:id never checks note.userId against req.user.id, so any logged-in user can read anyone's notes by ID (e.g. Bob can read Alice's 'Bank stuff' note)",
+      "severity": "critical",
+      "location": "server.js:70-74"
+    },
+    {
+      "check": "hardcoded_secret",
+      "title": "The admin API key is hardcoded in the server and also sent to every browser in public/app.js, so anyone can call /api/admin/users",
+      "severity": "critical",
+      "location": "public/app.js:3, server.js:15, server.js:123-126"
+    },
+    {
+      "check": "sensitive_data_exposure",
+      "title": "Passwords are stored in plaintext, and /api/admin/users returns the full user objects including passwords. Combined with the leaked admin key, anyone can dump every account's credentials",
+      "severity": "critical",
+      "location": "server.js:18-21, 48, 125"
+    },
+    {
+      "check": "missing_input_validation",
+      "title": "Order quantity is never checked to be a positive integer. Negative, fractional, huge or string values produce negative, NaN or wrong totals (e.g. quantity -5 gives a negative charge)",
+      "severity": "high",
+      "location": "server.js:93-103"
+    },
+    {
+      "check": "unhandled_exception",
+      "title": "POST /api/profile calls name.trim() and bio.slice() without checking the fields exist or are strings. In this async handler on Express 4, the TypeError becomes an unhandled rejection, so the request hangs (and newer Node versions can crash the process)",
+      "severity": "high",
+      "location": "server.js:114-121"
+    },
+    {
+      "check": "xss",
+      "title": "Stored XSS: note title/body, user name and email are put into innerHTML without escaping (the notes list and the admin user list). A note or signup name containing a script payload runs in the viewer's browser and can steal the token from localStorage",
+      "severity": "high",
+      "location": "public/app.js:35, 94"
+    },
+    {
+      "check": "insecure_randomness",
+      "title": "Session tokens come from Math.random() plus a timestamp. That is not cryptographically secure and can be predicted; use crypto.randomBytes",
+      "severity": "high",
+      "location": "server.js:57"
+    },
+    {
+      "check": "no_rate_limit",
+      "title": "No rate limiting or lockout on /api/login or /api/signup, so passwords can be brute-forced and accounts mass-created",
+      "severity": "medium",
+      "location": "server.js:44-60"
+    },
+    {
+      "check": "session_management",
+      "title": "Sessions never expire, and logout only clears localStorage without deleting the server-side session, so a stolen token works forever. The sessions map also grows without limit (memory leak)",
+      "severity": "medium",
+      "location": "server.js:30, 57-58; public/app.js:70-74"
+    },
+    {
+      "check": "missing_idempotency",
+      "title": "Order creation has no idempotency key and the Buy button is not disabled while the 300ms payment call runs, so double-clicks or retries create duplicate charged orders. The payment call also has no timeout or error handling",
+      "severity": "medium",
+      "location": "server.js:92-108; public/app.js:44-47"
+    },
+    {
+      "check": "missing_input_validation",
+      "title": "Signup does not check that email/password/name are strings or that the email is valid. A non-string email throws on email.split (500 error), and empty or weak passwords are accepted",
+      "severity": "low",
+      "location": "server.js:44-51"
+    }
+  ],
+  "status": "done",
+  "cost_usd": 0.1572
+}
