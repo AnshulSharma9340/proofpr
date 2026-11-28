@@ -302,6 +302,8 @@ def finish_scan(ctx: ScanContext, llm, budget: Budget, started: float, status: s
     }, indent=2), encoding="utf-8")
     store.save(cfg.workdir / "proofpr.db", ctx, status=status, started=started, finished=time.time(),
                cost=budget.spent_usd, before=before["overall"], after=after["overall"], pr_url=pr_url)
+    if ctx.findings and ctx.branch:  # lets `proofpr resume --retry-unfixed` revisit a finished scan
+        save_checkpoint(ctx, "finished")
     if ctx.sandbox and not cfg.keep_sandbox:
         ctx.sandbox.teardown()
     log(f"Score {before['overall']} -> {after['overall']}  |  cost ${budget.spent_usd:.2f}  |  {minutes:.1f} min  |  report: {ctx.root / 'report.md'}")
