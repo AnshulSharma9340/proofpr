@@ -12,7 +12,7 @@ H = 'import os, time, concurrent.futures as cf, httpx\nB = os.environ["BASE_URL"
 
 def w(app: str, name: str, body: str, head: str = "") -> None:
     (T / app).mkdir(parents=True, exist_ok=True)
-    (T / app / name).write_text(head + H + body.lstrip("\n"), encoding="utf-8")
+    (T / app / name).write_text(head + H + body.lstrip("\n"), encoding="utf-8", newline="\n")
 
 
 # ---------- quicknotes (demo-app) ----------
