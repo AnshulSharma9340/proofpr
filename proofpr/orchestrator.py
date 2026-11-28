@@ -78,12 +78,26 @@ def clone(ctx: ScanContext) -> None:
     git(ctx.repo_dir, "checkout", "-q", "-b", ctx.branch)
 
 
+def make_llm(cfg: ScanConfig, budget: Budget, ctx: ScanContext):
+    """The model backend: the Anthropic API with a key, or the Claude Code CLI bridge."""
+    import os
+    via = cfg.via
+    if via == "auto":
+        via = "api" if (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")) else "cli"
+    if via == "cli":
+        from .harness.cli_bridge import ClaudeCliLLM
+        return ClaudeCliLLM(budget, ctx.trace, effort=cfg.effort, workdir=ctx.root / "cli")
+    return LLM(budget, ctx.trace, effort=cfg.effort)
+
+
 def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanContext:
     started = time.time()
     ctx = new_context(cfg)
     log = ctx.trace.log
     budget = llm.budget if llm else Budget(cfg.max_cost_usd)
-    llm = llm or LLM(budget, ctx.trace, effort=cfg.effort)
+    llm = llm or make_llm(cfg, budget, ctx)
+    if llm.__class__.__name__ == "ClaudeCliLLM":
+        log("  model: Claude Code CLI bridge (claude -p, no built-in tools)")
     status = "done"
     pr_url = None
     log(f"ProofPR scan {ctx.scan_id}")

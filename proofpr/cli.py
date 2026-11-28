@@ -25,10 +25,11 @@ def scan(
     keep: bool = typer.Option(False, "--keep", help="Keep the sandbox containers after the scan."),
     packs: str = typer.Option("", help="Comma-separated packs to run (default: all), e.g. security,api."),
     no_verifier: bool = typer.Option(False, "--no-verifier", help="Ablation only: skip the independent Verifier agent."),
+    via: str = typer.Option("auto", help="Model backend: api (ANTHROPIC_API_KEY), cli (Claude Code CLI bridge), or auto."),
     workdir: Path = typer.Option(Path("scans"), help="Where scan folders are written."),
 ) -> None:
     """Scan a repo: map, boot, hunt, prove, fix, verify, open a PR."""
-    problems = doctor_checks()
+    problems = doctor_checks(via)
     if problems:
         for p in problems:
             typer.secho(f"  x {p}", fg="red")
@@ -44,6 +45,7 @@ def scan(
         keep_sandbox=keep,
         packs=[p.strip() for p in packs.split(",") if p.strip()] or None,
         use_verifier=not no_verifier,
+        via=via,
         workdir=workdir.resolve(),
     )
     run_scan(cfg, fix=not no_fix)
@@ -94,10 +96,14 @@ def doctor() -> None:
     typer.secho("  All checks passed. Ready to scan.", fg="green")
 
 
-def doctor_checks() -> list[str]:
+def doctor_checks(via: str = "auto") -> list[str]:
     problems = []
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    if via == "api" and not has_key:
         problems.append("ANTHROPIC_API_KEY is not set. Run: setx ANTHROPIC_API_KEY \"<your key>\" and open a new terminal.")
+    if via == "cli" or (via == "auto" and not has_key):
+        if not shutil.which("claude"):
+            problems.append("No API key and no `claude` CLI on PATH. Install Claude Code or set ANTHROPIC_API_KEY.")
     try:
         import docker
         docker.from_env().ping()
