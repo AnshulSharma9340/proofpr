@@ -39,5 +39,7 @@ export const api = {
   jobs: () => request('/api/jobs'),
   startScan: (body) => request('/api/scans', { method: 'POST', body: JSON.stringify(body) }),
   deleteScan: (id) => request(`/api/scans/${id}`, { method: 'DELETE' }),
+  settings: (repoUrl) => request(`/api/settings?repo_url=${encodeURIComponent(repoUrl)}`),
+  saveSettings: (body) => request('/api/settings', { method: 'PUT', body: JSON.stringify(body) }),
   fileUrl: (id, rel) => `/api/scans/${id}/files/${rel}`,
 };

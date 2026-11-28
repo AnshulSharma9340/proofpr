@@ -179,6 +179,33 @@ def test_login_during_a_database_outage_fails_cleanly():
     assert httpx.get(B + "/health", timeout=5).status_code == 200, "the server did not survive the outage"
 ''', head="# proofpr: database_down=true\n")
 
+# ---------- nextnotes (Next.js app router) ----------
+NX_LOGIN = '''
+def session(email="tara@example.com", password="tara123"):
+    c = httpx.Client(base_url=B, timeout=15)
+    assert c.post("/api/login", json={"email": email, "password": password}).status_code == 200
+    return c
+'''
+w("nextnotes", "test_idor.py", NX_LOGIN + '''
+def test_tara_cannot_read_devs_note():
+    r = session().get("/api/notes/2")
+    assert r.status_code in (403, 404), f"Tara read Dev's note: {r.status_code} {r.text}"
+''')
+w("nextnotes", "test_missing_auth.py", '''
+def test_admin_export_needs_login():
+    r = httpx.get(B + "/api/admin/export", timeout=10)
+    assert r.status_code in (401, 403), f"everyone's data is exported to anyone: {r.status_code}"
+''')
+w("nextnotes", "test_leaked_secret.py", r'''
+import re
+def test_no_openai_key_in_the_browser_bundle():
+    html = httpx.get(B + "/", timeout=15).text
+    srcs = set(re.findall(r'src="(/_next/static/[^"]+\.js)"', html))
+    js = "".join(httpx.get(B + s, timeout=15).text for s in srcs)
+    assert srcs, "no Next.js chunks found"
+    assert not re.search(r"sk-(proj-)?[A-Za-z0-9_\-]{20,}", js), "an OpenAI key is shipped to every visitor"
+''')
+
 # ---------- vitestore ----------
 w("vitestore", "test_leaked_secret.py", r'''
 import base64, json, re

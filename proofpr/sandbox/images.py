@@ -154,6 +154,8 @@ def generate_dockerfile(facts, port: int, env: dict[str, str]) -> str:
     return "\n".join([
         "FROM node:22-alpine",
         "WORKDIR /app",
+        # Nothing about a scanned app should leave the sandbox, including build telemetry.
+        "ENV NEXT_TELEMETRY_DISABLED=1 NUXT_TELEMETRY_DISABLED=1 ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1",
         "COPY package*.json yarn.lock* pnpm-lock.yaml* ./",
         install,
         "COPY . .",

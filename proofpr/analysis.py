@@ -147,6 +147,7 @@ def analyze(root: Path) -> RepoFacts:
             env.update(regex.findall(text))
         for m in ROUTE_RE.finditer(text):
             facts.routes.append({"method": m.group(1).upper(), "path": m.group(2), "file": rel})
+        facts.routes += _file_routes(rel, text)
     for example in (".env.example", ".env.sample", ".env.template", ".env.local.example"):
         for line in facts.read(example).split("\n"):
             key = line.split("=", 1)[0].strip()
@@ -163,6 +164,28 @@ def analyze(root: Path) -> RepoFacts:
     facts.data_stores = sorted({v for k, v in DATA_STORES.items() if k in facts.all_deps()})
     facts.port = _detect_port(facts)
     return facts
+
+
+NEXT_APP_ROUTE = re.compile(r"^(?:src/)?app/(.*?)/?route\.(?:js|ts|mjs)$")
+NEXT_PAGES_API = re.compile(r"^(?:src/)?pages/(api/.*?)\.(?:js|ts|jsx|tsx)$")
+EXPORTED_METHOD = re.compile(r"export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b")
+
+
+def _file_routes(rel: str, text: str) -> list[dict]:
+    """Routes defined by file paths: Next.js app router route handlers and pages/api."""
+    m = NEXT_APP_ROUTE.match(rel)
+    if m:
+        path = "/" + "/".join(
+            ":" + seg[1:-1].lstrip(".") if seg.startswith("[") else seg
+            for seg in m.group(1).split("/") if seg and not (seg.startswith("(") and seg.endswith(")"))
+        )
+        methods = EXPORTED_METHOD.findall(text) or ["GET"]
+        return [{"method": meth, "path": path, "file": rel} for meth in methods]
+    m = NEXT_PAGES_API.match(rel)
+    if m:
+        path = "/" + re.sub(r"\[(\.\.\.)?(\w+)\]", r":\2", m.group(1)).removesuffix("/index")
+        return [{"method": "ANY", "path": path, "file": rel}]
+    return []
 
 
 def _detect_port(facts: RepoFacts) -> int | None:

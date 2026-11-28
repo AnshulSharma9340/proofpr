@@ -94,6 +94,7 @@ function Home({ onAuth }) {
   return (
     <>
       <NewScan onStarted={() => jobs.reload()} />
+      <Repositories scans={scans.data || []} />
       {running.length > 0 && (
         <section className="card">
           <h2>In progress</h2>
@@ -161,6 +162,154 @@ function Home({ onAuth }) {
         )}
       </section>
     </>
+  );
+}
+
+function Repositories({ scans }) {
+  const [editing, setEditing] = useState(null);
+  const repos = useMemo(() => {
+    const byRepo = new Map();
+    [...scans].sort((a, b) => a.started - b.started).forEach((s) => {
+      if (!byRepo.has(s.repo_url)) byRepo.set(s.repo_url, []);
+      byRepo.get(s.repo_url).push(s);
+    });
+    return [...byRepo.entries()].map(([url, list]) => ({ url, list, last: list[list.length - 1] }));
+  }, [scans]);
+  if (!repos.length) return null;
+  return (
+    <section className="card">
+      <h2>Repositories</h2>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Repository</th>
+            <th>Scans</th>
+            <th>Readiness over time</th>
+            <th>Latest</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {repos.map((r) => (
+            <React.Fragment key={r.url}>
+              <tr>
+                <td className="mono">{shortRepo(r.url)}</td>
+                <td>{r.list.length}</td>
+                <td>
+                  <Sparkline points={r.list.flatMap((s) => [s.score_before, s.score_after]).filter((v) => v != null)} />
+                </td>
+                <td>
+                  <ScoreDelta before={r.last.score_before} after={r.last.score_after} />
+                </td>
+                <td>
+                  <button className="ghost" onClick={() => setEditing(editing === r.url ? null : r.url)} aria-expanded={editing === r.url}>
+                    Settings
+                  </button>
+                </td>
+              </tr>
+              {editing === r.url && (
+                <tr>
+                  <td colSpan={5}>
+                    <RepoSettings repoUrl={r.url} onClose={() => setEditing(null)} />
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Sparkline({ points }) {
+  if (points.length < 2) return <span className="muted">{points[0] ?? '–'}</span>;
+  const w = 140;
+  const h = 32;
+  const step = w / (points.length - 1);
+  const y = (v) => h - 3 - (v / 100) * (h - 6);
+  const d = points.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  const last = points[points.length - 1];
+  return (
+    <svg width={w + 6} height={h} className="spark" role="img" aria-label={`Scores: ${points.join(', ')}`}>
+      <path d={d} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx={(points.length - 1) * step} cy={y(last)} r="3" fill="var(--accent)" />
+    </svg>
+  );
+}
+
+const PACKS = ['security', 'api', 'ops', 'scale', 'jobs', 'database'];
+
+function RepoSettings({ repoUrl, onClose }) {
+  const loaded = useLoad(() => api.settings(repoUrl), [repoUrl]);
+  const [form, setForm] = useState(null);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => {
+    if (loaded.data) setForm({ ...loaded.data, packList: loaded.data.packs ? loaded.data.packs.split(',') : PACKS });
+  }, [loaded.data]);
+  if (!form) return <p className="muted">Loading…</p>;
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  return (
+    <form
+      className="settings"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          const packs = form.packList.length === PACKS.length ? null : form.packList.join(',');
+          await api.saveSettings({ repo_url: repoUrl, plan: form.plan, max_cost: Number(form.max_cost), retries: Number(form.retries),
+            effort: form.effort, packs, scan_on_push: form.scan_on_push ? 1 : 0 });
+          setMsg({ ok: true, text: 'Saved.' });
+        } catch (err) {
+          setMsg({ ok: false, text: err.message });
+        }
+      }}
+    >
+      <label>
+        Plan
+        <select value={form.plan} onChange={(e) => set('plan', e.target.value)}>
+          <option value="free">Find and prove</option>
+          <option value="paid">Fix and open PRs</option>
+        </select>
+      </label>
+      <label>
+        Spending cap $
+        <input type="number" min="0.5" step="0.5" value={form.max_cost} onChange={(e) => set('max_cost', e.target.value)} className="small" />
+      </label>
+      <label>
+        Fix attempts
+        <input type="number" min="1" max="10" value={form.retries} onChange={(e) => set('retries', e.target.value)} className="small" />
+      </label>
+      <label>
+        Effort
+        <select value={form.effort} onChange={(e) => set('effort', e.target.value)}>
+          {['medium', 'high', 'xhigh', 'max'].map((x) => (
+            <option key={x} value={x}>{x === 'max' ? 'max (deep mode)' : x}</option>
+          ))}
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={!!form.scan_on_push} onChange={(e) => set('scan_on_push', e.target.checked)} />
+        Scan on every push
+      </label>
+      <fieldset>
+        <legend>Packs</legend>
+        {PACKS.map((p) => (
+          <label key={p} className="check">
+            <input
+              type="checkbox"
+              checked={form.packList.includes(p)}
+              onChange={(e) => set('packList', e.target.checked ? [...form.packList, p] : form.packList.filter((x) => x !== p))}
+            />
+            {PACK_LABELS[p]}
+          </label>
+        ))}
+      </fieldset>
+      <div className="settings-actions">
+        <button className="primary">Save</button>
+        <button type="button" className="ghost" onClick={onClose}>Close</button>
+        {msg && <span className={msg.ok ? 'ok' : 'error'}>{msg.text}</span>}
+      </div>
+    </form>
   );
 }
 

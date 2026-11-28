@@ -174,10 +174,22 @@ def demo_scripts(with_retry: bool = True) -> dict[str, list]:
     return {k: v for k, v in scripts.items() if v}
 
 
-def prepare_demo_repo(src: Path) -> Path:
-    dst = Path(tempfile.mkdtemp(prefix="proofpr-demo-")) / "quicknotes"
+def prepare_demo_repo(src: Path, base: Path | None = None) -> Path:
+    """A fresh git repo of the demo app. A fixed `base` keeps the same repo URL across demo runs,
+    so the dashboard can show a score trend."""
+    dst = (base or Path(tempfile.mkdtemp(prefix="proofpr-demo-"))) / "quicknotes"
+    if dst.exists():
+        shutil.rmtree(dst, onerror=_force_remove)
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("node_modules", ".git"))
     for cmd in (["git", "init", "-q", "-b", "main"], ["git", "add", "-A"],
                 ["git", "-c", "user.name=demo", "-c", "user.email=demo@example.com", "commit", "-q", "-m", "QuickNotes"]):
         subprocess.run(cmd, cwd=dst, check=True, capture_output=True)
     return dst
+
+
+def _force_remove(func, path, _exc):
+    """git marks object files read-only on Windows; clear the flag and retry."""
+    import os
+    import stat
+    os.chmod(path, stat.S_IWRITE)
+    func(path)

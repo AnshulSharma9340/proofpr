@@ -139,6 +139,31 @@
       "env_not_documented"
     ]
   },
+  "nextnotes": {
+    "path": "bench/apps/nextnotes",
+    "bugs": [
+      {
+        "check": "idor",
+        "test": "test_idor.py",
+        "severity": "critical"
+      },
+      {
+        "check": "missing_auth",
+        "test": "test_missing_auth.py",
+        "severity": "critical"
+      },
+      {
+        "check": "leaked_secret",
+        "test": "test_leaked_secret.py",
+        "severity": "critical"
+      }
+    ],
+    "advisories": [
+      "committed_env",
+      "no_tests",
+      "no_ci"
+    ]
+  },
   "vitestore": {
     "path": "bench/apps/vitestore",
     "bugs": [

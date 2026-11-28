@@ -66,8 +66,10 @@ class ScalePack(Pack):
         for rel, n, line in facts.grep(DISK_UPLOAD, limit=10):
             hints.append(Hint("stateful_server", f"{rel}:{n}", f"files written to the server's local disk: {line}"))
         for rel, n, line in facts.grep(r"\b(fetch|axios)\s*\(", limit=40):
-            if not rel.startswith(("public/", "src/components", "app/components", "components/")):
-                text = facts.read(rel)
+            text = facts.read(rel)
+            client_side = rel.startswith(("public/", "src/components", "app/components", "components/")) \
+                or re.match(r"""\s*['"]use client['"]""", text) is not None
+            if not client_side:
                 if not re.search(r"timeout|AbortSignal|signal\s*:", text):
                     hints.append(Hint("missing_timeout", f"{rel}:{n}", f"outgoing call without a timeout: {line}"))
                 ignored = re.match(r"\s*await\s+(fetch|axios\.\w+)\(", line)  # result not even assigned
