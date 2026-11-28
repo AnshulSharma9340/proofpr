@@ -1,0 +1,139 @@
+"""Unit tests for the harness: no Docker, no API key."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from proofpr.context import Finding
+from proofpr.harness.guardrails import Budget, BudgetExceeded, LoopDetected, LoopDetector
+from proofpr.harness.loop import Agent
+from proofpr.harness.tools import Tool, ToolError, obj, validate
+from proofpr.harness.tools.files import file_tools
+from proofpr.harness.tools.proof import classify
+from proofpr.harness.trace import Trace
+from proofpr.publisher import owner_repo
+from proofpr.scoring import score
+
+from .fakes import FakeLLM, last_tool_results
+
+
+def test_validate_accepts_and_rejects():
+    schema = obj({"name": {"type": "string"}, "n": {"type": "integer"}, "mode": {"type": "string", "enum": ["a", "b"]}}, ["name"])
+    assert validate(schema, {"name": "x", "n": 2, "mode": "a"}) is None
+    assert "required" in validate(schema, {"n": 2})
+    assert "integer" in validate(schema, {"name": "x", "n": "2"})
+    assert "integer" in validate(schema, {"name": "x", "n": True})
+    assert "one of" in validate(schema, {"name": "x", "mode": "c"})
+    assert "not an allowed field" in validate(schema, {"name": "x", "extra": 1})
+
+
+def test_classify_separates_real_failures_from_broken_tests():
+    assert classify(0, "1 passed") == "passed"
+    assert classify(1, "E   AssertionError: Alice read Bob's note") == "failed"
+    assert classify(1, "E   httpx.ConnectError: connection refused") == "failed"
+    assert classify(1, "E   NameError: name 'B' is not defined") == "broken"
+    assert classify(2, "ERROR collecting test_x.py SyntaxError") == "broken"
+    assert classify(124, "stopped after 180 seconds") == "broken"
+
+
+def test_file_tools_stay_inside_the_repo(tmp_path: Path):
+    (tmp_path / "a.js").write_text("const x = 1;\nconst y = 1;\n")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config").write_text("secret")
+    tools = {t.name: t for t in file_tools(tmp_path, writable=True)}
+    with pytest.raises(ToolError):
+        tools["read_file"].handler({"path": "../outside.txt"})
+    with pytest.raises(ToolError):
+        tools["read_file"].handler({"path": ".git/config"})
+    with pytest.raises(ToolError):
+        tools["edit_file"].handler({"path": "a.js", "old_text": "= 1", "new_text": "= 2"})  # not unique
+    tools["edit_file"].handler({"path": "a.js", "old_text": "const x = 1", "new_text": "const x = 2"})
+    assert (tmp_path / "a.js").read_text().startswith("const x = 2")
+    assert "a.js:2:" in tools["search_code"].handler({"pattern": r"const y"})
+    assert ".git" not in tools["list_files"].handler({})
+
+
+def test_loop_detector_warns_then_stops():
+    d = LoopDetector(warn_at=3, stop_at=5)
+    assert d.observe("t", {"a": 1}) is None
+    assert d.observe("t", {"a": 1}) is None
+    assert "3 times" in d.observe("t", {"a": 1})
+    d.observe("t", {"a": 1})
+    with pytest.raises(LoopDetected):
+        d.observe("t", {"a": 1})
+    d2 = LoopDetector()
+    for i in range(10):
+        assert d2.observe("t", {"a": i}) is None
+
+
+def test_budget_stops_at_cap():
+    b = Budget(1.0)
+    b.add(0.6)
+    b.check()
+    b.add(0.5)
+    with pytest.raises(BudgetExceeded):
+        b.check()
+
+
+def _agent(tmp_path: Path, scripts: dict, tools: list[Tool]) -> tuple[Agent, FakeLLM]:
+    llm = FakeLLM(scripts)
+    agent = Agent("a", "system", [], llm, Trace(tmp_path / "trace.jsonl"))
+    agent.tools = tools + [Tool("finish", "done", obj({"summary": {"type": "string"}}, ["summary"]),
+                                lambda inp: (agent.finish(inp["summary"]), "Done.")[1])]
+    return agent, llm
+
+
+def test_agent_loop_runs_tools_reports_errors_and_finishes(tmp_path: Path):
+    def boom(inp):
+        raise ToolError("nope")
+
+    def check_errors(messages):
+        results = last_tool_results(messages)
+        assert results[0]["is_error"] and "nope" in results[0]["content"]
+        assert results[1]["is_error"] and "Invalid input" in results[1]["content"]
+        assert results[2]["is_error"] and "Unknown tool" in results[2]["content"]
+        return [("finish", {"summary": "all good"})]
+
+    agent, llm = _agent(tmp_path, {"a": [
+        [("boom", {}), ("echo", {"wrong": 1}), ("missing", {})],
+        check_errors,
+    ]}, [
+        Tool("boom", "fails", obj({}), boom),
+        Tool("echo", "echo", obj({"text": {"type": "string"}}, ["text"]), lambda inp: inp["text"]),
+    ])
+    result = agent.run("go")
+    assert result.status == "done" and result.result == "all good"
+    assert llm.calls == ["a", "a"]
+
+
+def test_agent_is_nudged_when_it_stops_without_finishing(tmp_path: Path):
+    agent, _ = _agent(tmp_path, {"a": ["I think I'm done.", [("finish", {"summary": "ok"})]]}, [])
+    assert agent.run("go").status == "done"
+    agent2, _ = _agent(tmp_path, {"a": ["no", "no", "no"]}, [])
+    assert agent2.run("go").status == "no_finish"
+
+
+def test_agent_loop_detector_stops_a_stuck_agent(tmp_path: Path):
+    agent, _ = _agent(tmp_path, {"a": [[("echo", {"text": "x"})]] * 6},
+                      [Tool("echo", "echo", obj({"text": {"type": "string"}}, ["text"]), lambda inp: inp["text"])])
+    assert agent.run("go").status == "loop"
+
+
+def _finding(fid, check, severity, status="proven"):
+    return Finding(fid, check, "t", severity, "x", "e", "d", "p", status=status)
+
+
+def test_scoring_before_and_after():
+    findings = [_finding("F1", "idor", "critical", "fixed"), _finding("F2", "crash_on_bad_input", "high")]
+    before, after = score(findings, False), score(findings, True)
+    assert before["security"] == 60 and before["api"] == 75
+    assert after["security"] == 100 and after["api"] == 75
+    assert after["overall"] > before["overall"]
+
+
+def test_owner_repo_parsing():
+    assert owner_repo("https://github.com/me/app") == "me/app"
+    assert owner_repo("https://github.com/me/app.git") == "me/app"
+    assert owner_repo("git@github.com:me/app.git") == "me/app"
