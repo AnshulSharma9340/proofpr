@@ -65,6 +65,22 @@ def account_token(login: str) -> str:
 
 
 @app.command()
+def resume(
+    scan_id: str = typer.Argument(..., help="The scan folder name, e.g. 20261129-014917-c4ea."),
+    github_account: str = typer.Option("", help="gh account to push and open the PR as."),
+    workdir: Path = typer.Option(Path("scans")),
+) -> None:
+    """Continue an interrupted scan from its checkpoint (after the Tester): finish the fixes and publish."""
+    from .orchestrator import CHECKPOINT, resume_scan
+
+    root = workdir.resolve() / scan_id
+    if not (root / CHECKPOINT).exists():
+        typer.secho(f"No checkpoint in {root}: the scan stopped before its Tester finished. Start a new scan.", fg="red")
+        raise typer.Exit(1)
+    resume_scan(root, github_token=account_token(github_account) if github_account else None)
+
+
+@app.command()
 def demo(
     workdir: Path = typer.Option(Path("scans"), help="Where the scan folder is written."),
     github: str = typer.Option("", help="Replay against your copy of the demo app on GitHub and open a [Replay] PR there."),

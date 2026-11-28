@@ -151,23 +151,10 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
         if result.status != "done":
             ctx.notes.append(f"The Tester stopped early ({result.status}).")
         log(f"  {len(ctx.findings)} proven problems, {len(ctx.smoke_tests)} smoke tests")
+        save_checkpoint(ctx, "proven")
 
         if fix and ctx.findings:
-            log("6-7/8 Fix and verify")
-            for finding in sorted(ctx.findings, key=lambda f: SEVERITY_ORDER.get(f.severity, 9)):
-                try:
-                    fix_one(ctx, llm, finding, baseline_errors)
-                except BudgetExceeded:
-                    raise
-                except Exception as e:  # one broken fix must not stop the others
-                    finding.status = "unfixed"
-                    finding.last_feedback = f"harness error: {type(e).__name__}: {e}"
-                    ctx.trace.write("fix_error", finding=finding.id, error=finding.last_feedback)
-                    log(f"  {finding.id} skipped after a harness error: {type(e).__name__}: {e}")
-                    try:
-                        _reset(ctx, git(ctx.repo_dir, "rev-parse", "HEAD"))
-                    except Exception:
-                        pass
+            fix_all(ctx, llm, baseline_errors)
     except BudgetExceeded as e:
         status = "budget"
         ctx.notes.append(str(e))
@@ -177,7 +164,103 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
         ctx.notes.append(f"{type(e).__name__}: {e}")
         ctx.trace.write("scan_error", error=f"{type(e).__name__}: {e}")
         log(f"  stopped by an error: {type(e).__name__}: {e}")
+    return finish_scan(ctx, llm, budget, started, status)
 
+
+def fix_all(ctx: ScanContext, llm, baseline_errors: set[str]) -> None:
+    """Fix every finding still marked proven, most severe first, checkpointing after each."""
+    log = ctx.trace.log
+    log("6-7/8 Fix and verify")
+    for finding in sorted(ctx.findings, key=lambda f: SEVERITY_ORDER.get(f.severity, 9)):
+        if finding.status != "proven":
+            continue
+        try:
+            fix_one(ctx, llm, finding, baseline_errors)
+        except BudgetExceeded:
+            raise
+        except Exception as e:  # one broken fix must not stop the others
+            finding.status = "unfixed"
+            finding.last_feedback = f"harness error: {type(e).__name__}: {e}"
+            ctx.trace.write("fix_error", finding=finding.id, error=finding.last_feedback)
+            log(f"  {finding.id} skipped after a harness error: {type(e).__name__}: {e}")
+            try:
+                _reset(ctx, git(ctx.repo_dir, "rev-parse", "HEAD"))
+            except Exception:
+                pass
+        save_checkpoint(ctx, "fixing")
+
+
+CHECKPOINT = "checkpoint.json"
+
+
+def save_checkpoint(ctx: ScanContext, stage: str) -> None:
+    """Everything needed to resume the scan after the Tester: the expensive part is never redone."""
+    cfg = {k: v for k, v in asdict(ctx.cfg).items() if k not in ("github_token", "workdir")}
+    data = {
+        "stage": stage, "scan_id": ctx.scan_id, "cfg": cfg, "app_map": ctx.app_map,
+        "findings": [asdict(f) for f in ctx.findings], "smoke_tests": ctx.smoke_tests,
+        "hints": [asdict(h) for h in ctx.hints], "advisories": [asdict(a) for a in ctx.advisories],
+        "branch": ctx.branch, "default_branch": ctx.default_branch, "commit_sha": ctx.commit_sha, "notes": ctx.notes,
+    }
+    (ctx.root / CHECKPOINT).write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+
+
+def resume_scan(root: Path, llm=None, github_token: str | None = None, fix: bool = True) -> ScanContext:
+    """Continue a scan from its checkpoint: rebuild the sandbox and fix the findings still pending."""
+    from .packs import Hint
+    started = time.time()
+    data = json.loads((root / CHECKPOINT).read_text(encoding="utf-8"))
+    cfg = ScanConfig(**{**data["cfg"], "workdir": root.parent, "github_token": github_token})
+    ctx = ScanContext(scan_id=data["scan_id"], cfg=cfg, root=root, repo_dir=root / "repo", proofs_dir=root / "proofs",
+                      evidence_dir=root / "evidence", trace=Trace(root / "trace.jsonl"))
+    ctx.app_map, ctx.smoke_tests, ctx.notes = data["app_map"], data["smoke_tests"], data["notes"]
+    ctx.findings = [Finding(**f) for f in data["findings"]]
+    ctx.hints = [Hint(**h) for h in data["hints"]]
+    ctx.advisories = [Advisory(**a) for a in data["advisories"]]
+    ctx.branch, ctx.default_branch, ctx.commit_sha = data["branch"], data["default_branch"], data["commit_sha"]
+    budget = llm.budget if llm else Budget(cfg.max_cost_usd)
+    llm = llm or make_llm(cfg, budget, ctx)
+    log = ctx.trace.log
+    status = "done"
+    pending = [f.id for f in ctx.findings if f.status == "proven"]
+    log(f"Resuming scan {ctx.scan_id} from '{data['stage']}': {len(pending)} findings left to fix")
+    try:
+        git(ctx.repo_dir, "checkout", "-q", ctx.branch)
+        git(ctx.repo_dir, "reset", "-q", "--hard", "HEAD")
+        git(ctx.repo_dir, "clean", "-q", "-fdx")
+        ctx.facts = analyze(ctx.repo_dir)
+        ctx.packs = select_packs(cfg)
+        ctx.explorer = json.loads((root / "explorer.json").read_text(encoding="utf-8")) if (root / "explorer.json").exists() else {}
+        ctx.sandbox = Sandbox(ctx.scan_id, ctx.repo_dir, ctx.proofs_dir, ctx.evidence_dir, ctx.trace)
+        ctx.sandbox.teardown()  # leftovers of the interrupted run
+        ctx.sandbox = Sandbox(ctx.scan_id, ctx.repo_dir, ctx.proofs_dir, ctx.evidence_dir, ctx.trace)
+        ctx.sandbox.setup()
+        ctx.sandbox.configure(
+            port=_int(ctx.app_map.get("internal_port")), health_path=ctx.app_map.get("health_path"),
+            env={k: str(v) for k, v in (ctx.app_map.get("env_vars") or {}).items() if k != "PORT"}, facts=ctx.facts,
+        )
+        ok, build_log = ctx.sandbox.build()
+        if not ok or not ctx.sandbox.fresh_app():
+            raise RuntimeError("the app no longer builds or starts on the scan branch")
+        if fix and pending:
+            fix_all(ctx, llm, error_signatures(ctx.explorer))
+    except BudgetExceeded as e:
+        status = "budget"
+        ctx.notes.append(str(e))
+        log(f"  stopped: {e}")
+    except Exception as e:
+        status = "error"
+        ctx.notes.append(f"{type(e).__name__}: {e}")
+        ctx.trace.write("scan_error", error=f"{type(e).__name__}: {e}")
+        log(f"  stopped by an error: {type(e).__name__}: {e}")
+    return finish_scan(ctx, llm, budget, started, status)
+
+
+def finish_scan(ctx: ScanContext, llm, budget: Budget, started: float, status: str) -> ScanContext:
+    """Score, report, publish, store, tear down."""
+    cfg = ctx.cfg
+    log = ctx.trace.log
+    pr_url = None
     pack_names = [p.name for p in ctx.packs] or ["security", "api", "ops"]
     before = scoring.score(ctx.findings, ctx.advisories, pack_names, after_fixes=False)
     after = scoring.score(ctx.findings, ctx.advisories, pack_names, after_fixes=True)
