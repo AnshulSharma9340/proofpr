@@ -35,12 +35,13 @@ Agents now run through `claude -p` (`--via cli`, automatic when no key is set). 
 | Measure | Result |
 | --- | --- |
 | Proven problems | 10: all 5 planted bugs, plus plain-text passwords, negative quantities, stack traces in error pages, state lost behind a load balancer, no paging |
-| Fixed and verified | 8 (all 5 planted bugs among them); F9 and F10 were refused by the model's safety classifier during verification, not rejected on merit |
-| Production Readiness Score | 58 → 88 |
-| Run | 34 min, 120 model calls (Claude Code CLI bridge) |
-| Pull request | https://github.com/AnshulSharma9340/proofpr-demo-app/pull/1 (8 commits, one per fix, proof tests included) |
+| Fixed and verified | 9 of 10, all 5 planted bugs among them. 8 came in the first run; F10 (paging) came on `proofpr resume --retry-unfixed`, after the Verifier made the Fixer also keep older notes reachable in the UI. |
+| Not fixed | F9: sessions kept in one server's memory. Three attempts were rejected on the merits, so ProofPR reported it instead of shipping a weak fix. |
+| Production Readiness Score | 58 → 91 |
+| Run | 34 min first pass, plus 12 min resume (Claude Code CLI bridge) |
+| Pull request | https://github.com/AnshulSharma9340/proofpr-demo-app/pull/1: one PR, updated by the resume; 9 commits, one per fix, proof tests included |
 
-Since then the bridge retries declined turns on fallback models, so retries are running for F9 and F10. The LLM-only baseline is done (`study/baselines/SUMMARY.md`), and benchmark scans are running (`scans/bench-scan.log`).
+Benchmark scans are running (`scans/bench-scan.log`). The LLM-only baseline is done (`study/baselines/SUMMARY.md`).
 
 ## Ready, waiting on you
 
