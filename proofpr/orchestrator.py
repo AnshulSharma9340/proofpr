@@ -178,7 +178,12 @@ def run_scan(cfg: ScanConfig, llm: LLM | None = None, fix: bool = True) -> ScanC
     if cfg.open_pr and fixed:
         log("8/8 Publish: opening the pull request")
         try:
-            pr_url = open_pr(ctx, f"ProofPR: fix {len(fixed)} proven problem{'s' if len(fixed) != 1 else ''}", body)
+            replay = getattr(llm, "scripts", None) is not None
+            title = f"{'[Replay] ' if replay else ''}ProofPR: fix {len(fixed)} proven problem{'s' if len(fixed) != 1 else ''}"
+            if replay:
+                body = ("> **Scripted replay** (`python -m proofpr demo`): the agents' turns were pre-written to test "
+                        "the pipeline; the sandbox, tests, fixes and git operations were real.\n\n" + body)
+            pr_url = open_pr(ctx, title, body)
             log(f"  PR: {pr_url}")
         except Exception as e:
             ctx.notes.append(f"Could not open the PR: {e}")

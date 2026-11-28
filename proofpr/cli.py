@@ -50,14 +50,17 @@ def scan(
 
 
 @app.command()
-def demo(workdir: Path = typer.Option(Path("scans"), help="Where the scan folder is written.")) -> None:
+def demo(
+    workdir: Path = typer.Option(Path("scans"), help="Where the scan folder is written."),
+    github: str = typer.Option("", help="Replay against your copy of the demo app on GitHub and open a [Replay] PR there."),
+) -> None:
     """Offline demo: replay a scripted scan of the bundled demo app (real Docker and tests, no API key or cost)."""
     from .harness.guardrails import Budget
     from .orchestrator import run_scan
     from .replay import FakeLLM, demo_scripts, prepare_demo_repo
 
-    repo = prepare_demo_repo(Path(__file__).resolve().parents[1] / "demo-app", workdir.resolve() / "_demo")
-    cfg = ScanConfig(repo_url=str(repo), open_pr=False, workdir=workdir.resolve(), fix_retries=2)
+    repo_url = github or str(prepare_demo_repo(Path(__file__).resolve().parents[1] / "demo-app", workdir.resolve() / "_demo"))
+    cfg = ScanConfig(repo_url=repo_url, open_pr=bool(github), workdir=workdir.resolve(), fix_retries=2)
     typer.secho("Replay mode: the agents' turns are scripted; everything else (Docker, tests, git) is real.", fg="yellow")
     ctx = run_scan(cfg, llm=FakeLLM(demo_scripts(), Budget(cfg.max_cost_usd)))
     (ctx.root / "REPLAY").write_text("This scan was a scripted replay (python -m proofpr demo).\n", encoding="utf-8")
