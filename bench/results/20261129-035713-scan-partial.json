@@ -1,0 +1,257 @@
+[
+  {
+    "app": "quicknotes",
+    "scan_id": "20261129-022357-02ad",
+    "planted": 5,
+    "detected": {
+      "test_leaked_secret.py": "F1",
+      "test_idor.py": "F2",
+      "test_rate_limit.py": "F5",
+      "test_double_submit.py": "F7",
+      "test_crash.py": "F4"
+    },
+    "really_fixed": {
+      "test_leaked_secret.py": true,
+      "test_idor.py": true,
+      "test_rate_limit.py": true,
+      "test_double_submit.py": true,
+      "test_crash.py": true
+    },
+    "claimed_fixed": [
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8"
+    ],
+    "unmatched_findings": [
+      {
+        "id": "F3",
+        "check": "plaintext_passwords",
+        "title": "Passwords stored and returned in plain text"
+      },
+      {
+        "id": "F6",
+        "check": "missing_validation",
+        "title": "Orders accept negative quantities and create negative totals"
+      },
+      {
+        "id": "F8",
+        "check": "stateful_server",
+        "title": "Logins break when running more than one server"
+      }
+    ],
+    "advisories_found": [
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_tests",
+      "no_ci",
+      "no_logging",
+      "no_error_tracking"
+    ],
+    "score_before": 62,
+    "score_after": 95,
+    "cost_usd": 6.137,
+    "notes": []
+  },
+  {
+    "app": "shopfast",
+    "scan_id": "20261129-024050-ec1e",
+    "planted": 6,
+    "detected": {
+      "test_race_condition.py": "F3",
+      "test_missing_auth.py": "F1",
+      "test_open_cors.py": "F6",
+      "test_missing_validation.py": "F4",
+      "test_unverified_webhook.py": "F2",
+      "test_rate_limit.py": "F5"
+    },
+    "really_fixed": {
+      "test_race_condition.py": true,
+      "test_missing_auth.py": true,
+      "test_open_cors.py": true,
+      "test_missing_validation.py": true,
+      "test_unverified_webhook.py": true,
+      "test_rate_limit.py": true
+    },
+    "claimed_fixed": [
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9"
+    ],
+    "unmatched_findings": [
+      {
+        "id": "F7",
+        "check": "error_leak",
+        "title": "Malformed requests return a full stack trace with server file paths"
+      },
+      {
+        "id": "F8",
+        "check": "double_submit",
+        "title": "A double-clicked checkout creates two orders"
+      },
+      {
+        "id": "F9",
+        "check": "stateful_server",
+        "title": "Every restart or deploy logs everyone out and deletes all orders"
+      }
+    ],
+    "advisories_found": [
+      "no_ci",
+      "no_error_tracking",
+      "no_health_check",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_health_check",
+      "no_tests",
+      "no_ci"
+    ],
+    "score_before": 57,
+    "score_after": 94,
+    "cost_usd": 9.369,
+    "notes": []
+  },
+  {
+    "app": "scaleboard",
+    "scan_id": "20261129-030500-17cf",
+    "planted": 3,
+    "detected": {
+      "test_stateful_server.py": "F5",
+      "test_missing_timeout.py": "F4",
+      "test_dependency_failure.py": "F2"
+    },
+    "really_fixed": {
+      "test_stateful_server.py": true,
+      "test_missing_timeout.py": true,
+      "test_dependency_failure.py": true
+    },
+    "claimed_fixed": [
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7"
+    ],
+    "unmatched_findings": [
+      {
+        "id": "F1",
+        "check": "idor",
+        "title": "Any logged-in user can read other users' files via path traversal"
+      },
+      {
+        "id": "F3",
+        "check": "no_rate_limit",
+        "title": "Login has no rate limiting on repeated failures"
+      },
+      {
+        "id": "F6",
+        "check": "error_leak",
+        "title": "Error pages show stack traces and server file paths"
+      },
+      {
+        "id": "F7",
+        "check": "double_submit",
+        "title": "Double-clicking Subscribe charges the customer twice"
+      }
+    ],
+    "advisories_found": [
+      "env_not_documented",
+      "in_process_scheduler",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "in_process_scheduler",
+      "env_not_documented",
+      "no_tests"
+    ],
+    "score_before": 61,
+    "score_after": 92,
+    "cost_usd": 40.839,
+    "notes": []
+  },
+  {
+    "app": "pgtasks",
+    "scan_id": "20261129-032755-f276",
+    "planted": 4,
+    "detected": {
+      "test_idor.py": "F2",
+      "test_sql_injection.py": "F1",
+      "test_no_pagination.py": "F8",
+      "test_database_outage.py": "F4"
+    },
+    "really_fixed": {
+      "test_idor.py": true,
+      "test_sql_injection.py": true,
+      "test_no_pagination.py": true,
+      "test_database_outage.py": true
+    },
+    "claimed_fixed": [
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8"
+    ],
+    "unmatched_findings": [
+      {
+        "id": "F3",
+        "check": "plaintext_passwords",
+        "title": "User passwords are stored in plaintext"
+      },
+      {
+        "id": "F5",
+        "check": "no_rate_limit",
+        "title": "Login has no rate limiting (unlimited password guessing)"
+      },
+      {
+        "id": "F6",
+        "check": "stateful_server",
+        "title": "Login sessions are kept in one server's memory and break with multiple servers"
+      },
+      {
+        "id": "F7",
+        "check": "error_leak",
+        "title": "Malformed requests return a full stack trace"
+      }
+    ],
+    "advisories_found": [
+      "env_not_documented",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_migrations",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_migrations",
+      "env_not_documented"
+    ],
+    "score_before": 65,
+    "score_after": 93,
+    "cost_usd": 27.2,
+    "notes": []
+  }
+]
