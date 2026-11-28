@@ -1,0 +1,15 @@
+{
+  "target": "vitestore",
+  "semgrep": [],
+  "gitleaks": [
+    {
+      "rule": "jwt",
+      "path": ".env",
+      "line": 2
+    }
+  ],
+  "images": [
+    "semgrep/semgrep:1.100.0",
+    "zricethezav/gitleaks:v8.24.0"
+  ]
+}

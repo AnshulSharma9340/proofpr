@@ -1,0 +1,16 @@
+{
+  "target": "shopfast",
+  "semgrep": [
+    {
+      "rule": "javascript.express.security.cors-misconfiguration.cors-misconfiguration",
+      "path": "server.js",
+      "line": 11,
+      "severity": "WARNING"
+    }
+  ],
+  "gitleaks": [],
+  "images": [
+    "semgrep/semgrep:1.100.0",
+    "zricethezav/gitleaks:v8.24.0"
+  ]
+}

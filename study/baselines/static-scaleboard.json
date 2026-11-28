@@ -1,0 +1,64 @@
+{
+  "target": "scaleboard",
+  "semgrep": [
+    {
+      "rule": "javascript.express.security.audit.express-cookie-settings.express-cookie-session-default-name",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-cookie-settings.express-cookie-session-no-domain",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-cookie-settings.express-cookie-session-no-expires",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-cookie-settings.express-cookie-session-no-httponly",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-cookie-settings.express-cookie-session-no-path",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-cookie-settings.express-cookie-session-no-secure",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-session-hardcoded-secret.express-session-hardcoded-secret",
+      "path": "server.js",
+      "line": 9,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal",
+      "path": "server.js",
+      "line": 42,
+      "severity": "WARNING"
+    },
+    {
+      "rule": "javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal",
+      "path": "server.js",
+      "line": 47,
+      "severity": "WARNING"
+    }
+  ],
+  "gitleaks": [],
+  "images": [
+    "semgrep/semgrep:1.100.0",
+    "zricethezav/gitleaks:v8.24.0"
+  ]
+}
