@@ -1,43 +1,48 @@
-# Status — 2026-11-29
+# Status — 2026-11-29 (morning)
 
-Built overnight, everything committed in this repo's git history. What is **done and verified**, what is **ready but waiting on you**, and what is **not built yet**.
+Built overnight; every step is a commit in this repo's history (`git log --oneline`). This page says what is **done and verified**, what is **ready but waiting on you**, and what is **not built yet**.
 
 ## Verified without an API key
 
 | What | How it was verified |
 | --- | --- |
-| Full pipeline: clone → map → Docker boot → browser crawl → prove → fix → verify → commit → report | End-to-end test with a scripted model, real Docker and git (`pytest -m docker`): 2 bugs proven, 2 fixed, one rejected attempt rolled back and retried |
+| Full pipeline: clone → map → Docker boot → browser crawl → prove → fix → verify → commit → report | End-to-end test with a scripted model, real Docker and git (`pytest -m docker`): bugs proven, fixed, one rejected attempt rolled back and retried |
 | Offline demo of the whole flow | `python -m proofpr demo`: 3 bugs proven and fixed on the demo app, score 80 → 95 |
 | Our harness talks to the Claude API correctly | Wire test against a mock streaming Messages API: request shape (fallbacks, effort, adaptive thinking, caching, eager tool streaming), multi-turn replay of thinking and tool blocks, cost accounting |
-| Sandbox: generated Dockerfiles, Postgres, Vite build, replicas behind nginx, slow and failing third parties | All 6 benchmark apps boot; every directive-based truth test behaves as expected |
-| Benchmark is sound | 18/18 planted bugs confirmed present by independent truth tests; 13/13 expected configuration findings detected |
-| Deterministic leads | Point at 18/18 planted bugs before any model runs (16 from code, 2 from the browser and HTTP probes) |
-| Static baseline | Semgrep + Gitleaks flag 2/18 planted bugs |
-| Dashboard | Built and screenshotted (light and dark): scans, proof before/after, pack scores, configuration, leads, agent timeline, screenshots, PR text, deletion |
-| Server, queue, GitHub App code | 8 API tests: webhook signatures, install/push events, path traversal blocked, token auth, worker, JWT |
-| Unit tests | 28 passing (`pytest -m "not docker"`) |
+| Sandbox: generated Dockerfiles (Express, Next.js, Vite), Postgres, replicas behind nginx, slow/failing third parties, database outages | All 7 benchmark apps boot; every directive-based truth test behaves as expected |
+| Benchmark is sound | See the table below: every planted bug confirmed present by an independent truth test |
+| Static baseline | Semgrep + Gitleaks flag only a few planted bugs (table below) |
+| Dashboard | Built and screenshotted: scans, proof before/after, pack scores, readiness trend, per-repo settings, configuration, leads, agent timeline, screenshots, PR text, deletion |
+| Server, queue, GitHub App code | API tests: webhook signatures, install/push events, path traversal blocked, token auth, worker, JWT |
+| Unit and wire tests | 30 passing (`pytest -m "not docker"`) |
+
+### Benchmark numbers
+
+**[Filled in from the final run — see `bench/results/` for the latest `*-validate.md`.]**
 
 ## Ready, waiting on you
 
 | Step | Why it waits | What to do |
 | --- | --- | --- |
-| **The first real scan (Phase 0 gate)** | Needs a Claude API key | `setx ANTHROPIC_API_KEY "<key>"`, open a new terminal, `.venv/Scripts/python -m proofpr doctor`, then `.venv/Scripts/python -m proofpr scan https://github.com/anshulsharma9111/proofpr-demo-app --max-cost 10` |
-| Benchmark scans (recall, oracle fix rate, cost) | API key + a few dollars | `.venv/Scripts/python -m bench.run scan --max-cost 5`, then again with `--no-verifier` for the ablation |
-| LLM-only baseline | API key | `.venv/Scripts/python -m study.baselines llm --apps --max-cost 2` |
-| 100-repo study | Real money; your budget decision; your guide's view on licences | Review `study/repos.draft.csv` (50 permissive app repos found) → save as `study/repos.csv` → `python -m study.run_study --total-budget <USD>` |
-| GitHub App | Needs your GitHub account | Steps in `docs/github-app.md` |
-| Launch (open-source, posts, Product Hunt) | Public and outward-facing | Your call; plan in `docs/phases/phase-5-launch.md` |
-| Licence for the repo | Your decision | MIT or Apache-2.0 are the usual choices |
+| **The first real scan (Phase 0 gate)** | Needs a Claude API key | `setx ANTHROPIC_API_KEY "<key>"`, open a new terminal, `.venv\Scripts\python -m proofpr doctor`, then `.venv\Scripts\python -m proofpr scan https://github.com/anshulsharma9111/proofpr-demo-app --max-cost 10` |
+| Benchmark scans (recall, oracle fix rate, cost) | API key and a few dollars | `.venv\Scripts\python -m bench.run scan --max-cost 5`; then again with `--no-verifier` for the ablation |
+| LLM-only baseline | API key | `.venv\Scripts\python -m study.baselines llm --apps --max-cost 2` |
+| 100-repo study | Real money, your budget, your guide's view on licences | Review `study/repos.draft.csv` (50 permissive app repos found), save as `study/repos.csv`, then `python -m study.run_study --total-budget <USD>` |
+| GitHub App | Needs your GitHub account | `docs/github-app.md` |
+| Launch: open source, posts, Product Hunt | Public and outward-facing | Your call; plan in `docs/phases/phase-5-launch.md` |
+| Licence for this repo | Your decision | MIT or Apache-2.0 are the usual choices |
+| Privacy policy | Needs your contact details and a review | `docs/privacy-policy-draft.md` |
 | Push this repo to GitHub | Not asked yet | `gh repo create proofpr --private --source . --push` |
 
 ## Not built yet (honest list)
 
 - Resume a crashed scan from its last step (the study runner already resumes per repo).
 - Dev/prod config check; severity overrides per pack.
-- Restart-based and kill-the-database chaos proofs; query counting for N+1; query-plan index checks; connection pooling.
+- N+1 query counting, query-plan index checks, connection pooling.
 - Local Supabase and Firebase emulators (static rule checks are done).
-- Diff-aware rescans; sign in with GitHub; score trend chart; settings screen; auto-merge; privacy policy text.
-- 4 more benchmark apps to reach the planned 10 (6 exist).
+- Diff-aware rescans, sign in with GitHub, auto-merge (left out on purpose: a human merges).
+- 3 more benchmark apps to reach the planned 10 (7 exist, including the control app).
+- Real slides and the backup demo video (outline and script are written).
 
 ## Where things are
 
