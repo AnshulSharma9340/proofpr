@@ -1,0 +1,80 @@
+"""Command line: `python -m proofpr scan <repo-url>` and `python -m proofpr doctor`."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import typer
+
+from .config import ScanConfig
+
+app = typer.Typer(add_completion=False, help="ProofPR: prove bugs, fix them, open a PR with the evidence.")
+
+
+@app.command()
+def scan(
+    repo_url: str = typer.Argument(..., help="GitHub repo URL you own or are authorised to scan."),
+    max_cost: float = typer.Option(10.0, help="Spending cap for this scan, in USD."),
+    retries: int = typer.Option(3, help="Fix attempts per finding."),
+    effort: str = typer.Option("high", help="Model effort: low, medium, high, xhigh or max (deep mode)."),
+    no_pr: bool = typer.Option(False, "--no-pr", help="Do everything except opening the PR."),
+    no_fix: bool = typer.Option(False, "--no-fix", help="Only find and prove; skip fixing."),
+    keep: bool = typer.Option(False, "--keep", help="Keep the sandbox containers after the scan."),
+    workdir: Path = typer.Option(Path("scans"), help="Where scan folders are written."),
+) -> None:
+    """Scan a repo: map, boot, hunt, prove, fix, verify, open a PR."""
+    problems = doctor_checks()
+    if problems:
+        for p in problems:
+            typer.secho(f"  x {p}", fg="red")
+        raise typer.Exit(1)
+    from .orchestrator import run_scan
+
+    cfg = ScanConfig(
+        repo_url=repo_url,
+        max_cost_usd=max_cost,
+        fix_retries=retries,
+        effort=effort,
+        open_pr=not no_pr,
+        keep_sandbox=keep,
+        workdir=workdir.resolve(),
+    )
+    run_scan(cfg, fix=not no_fix)
+
+
+@app.command()
+def doctor() -> None:
+    """Check that everything ProofPR needs is ready."""
+    problems = doctor_checks()
+    if problems:
+        for p in problems:
+            typer.secho(f"  x {p}", fg="red")
+        raise typer.Exit(1)
+    typer.secho("  All checks passed. Ready to scan.", fg="green")
+
+
+def doctor_checks() -> list[str]:
+    problems = []
+    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+        problems.append("ANTHROPIC_API_KEY is not set. Run: setx ANTHROPIC_API_KEY \"<your key>\" and open a new terminal.")
+    try:
+        import docker
+        docker.from_env().ping()
+    except Exception:
+        problems.append("Docker is not running. Start Docker Desktop.")
+    if not shutil.which("git"):
+        problems.append("git is not installed.")
+    if not shutil.which("gh"):
+        problems.append("GitHub CLI (gh) is not installed.")
+    elif subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
+        problems.append("GitHub CLI is not logged in. Run: gh auth login")
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            p.chromium.launch().close()
+    except Exception:
+        problems.append("Playwright Chromium is missing. Run: python -m playwright install chromium")
+    return problems

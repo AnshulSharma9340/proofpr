@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuickNotes</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; color: #1f2328; }
+    section { border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    input, textarea, button { font: inherit; padding: 6px 10px; margin: 4px 0; }
+    button { cursor: pointer; }
+    .hidden { display: none; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <h1>QuickNotes</h1>
+
+  <section id="login-section">
+    <h2>Log in</h2>
+    <input id="email" type="email" placeholder="Email" value="alice@example.com"><br>
+    <input id="password" type="password" placeholder="Password" value="alice123"><br>
+    <button id="login-btn">Log in</button>
+    <p id="login-msg"></p>
+  </section>
+
+  <div id="app-section" class="hidden">
+    <p>Hi <strong id="who"></strong> · <a href="#" id="logout">Log out</a></p>
+
+    <section>
+      <h2>My notes</h2>
+      <ul id="notes"></ul>
+      <input id="note-title" placeholder="Title"><br>
+      <textarea id="note-body" placeholder="Write something..."></textarea><br>
+      <button id="add-note">Add note</button>
+    </section>
+
+    <section>
+      <h2>Shop</h2>
+      <div id="products"></div>
+      <h3>My orders</h3>
+      <ul id="orders"></ul>
+    </section>
+
+    <section>
+      <h2>Profile</h2>
+      <input id="profile-name" placeholder="Name"><br>
+      <textarea id="profile-bio" placeholder="Bio"></textarea><br>
+      <button id="save-profile">Save profile</button>
+      <p id="profile-msg"></p>
+    </section>
+
+    <section>
+      <h2>Admin</h2>
+      <button id="load-users">Load all users</button>
+      <ul id="admin-users"></ul>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

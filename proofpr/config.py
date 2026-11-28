@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+MODEL = "claude-opus-5-5"
+
+# USD per million tokens. Used for the spending cap and the cost line in the PR.
+PRICES = {
+    "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},
+}
+
+RUNNER_IMAGE = "proofpr-runner:0.1"
+
+SEVERITY_WEIGHTS = {"critical": 40, "high": 25, "medium": 15, "low": 5}
+
+# Phase 0 checks and the pack each belongs to.
+CHECK_PACKS = {
+    "leaked_secret": "security",
+    "idor": "security",
+    "no_rate_limit": "security",
+    "double_submit": "api",
+    "crash_on_bad_input": "api",
+    "other": "other",
+}
+
+
+@dataclass
+class ScanConfig:
+    repo_url: str
+    max_cost_usd: float = 10.0
+    fix_retries: int = 3
+    effort: str = "high"
+    open_pr: bool = True
+    keep_sandbox: bool = False
+    workdir: Path = field(default_factory=lambda: Path("scans").resolve())
