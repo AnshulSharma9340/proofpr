@@ -1,0 +1,287 @@
+[
+  {
+    "app": "quicknotes",
+    "framework": "express",
+    "advisories_found": [
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_tests",
+      "no_ci",
+      "no_logging",
+      "no_error_tracking"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "double_submit",
+      "idor",
+      "leaked_secret",
+      "missing_auth",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "race_condition",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_leaked_secret.py": true,
+      "test_idor.py": true,
+      "test_rate_limit.py": true,
+      "test_double_submit.py": true,
+      "test_crash.py": true
+    },
+    "truth_verdicts": {
+      "test_leaked_secret.py": "failed",
+      "test_idor.py": "failed",
+      "test_rate_limit.py": "failed",
+      "test_double_submit.py": "failed",
+      "test_crash.py": "failed"
+    },
+    "hinted_bugs": [
+      "leaked_secret",
+      "idor",
+      "no_rate_limit",
+      "double_submit",
+      "crash_on_bad_input"
+    ],
+    "seconds": 32.4
+  },
+  {
+    "app": "shopfast",
+    "framework": "express",
+    "advisories_found": [
+      "no_ci",
+      "no_error_tracking",
+      "no_health_check",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_health_check",
+      "no_tests",
+      "no_ci"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "double_submit",
+      "missing_auth",
+      "missing_validation",
+      "no_rate_limit",
+      "open_cors",
+      "plaintext_passwords",
+      "race_condition",
+      "stateful_server",
+      "unverified_webhook"
+    ],
+    "bugs_present": {
+      "test_race_condition.py": true,
+      "test_missing_auth.py": true,
+      "test_open_cors.py": true,
+      "test_missing_validation.py": true,
+      "test_unverified_webhook.py": true,
+      "test_rate_limit.py": true
+    },
+    "truth_verdicts": {
+      "test_race_condition.py": "failed",
+      "test_missing_auth.py": "failed",
+      "test_open_cors.py": "failed",
+      "test_missing_validation.py": "failed",
+      "test_unverified_webhook.py": "failed",
+      "test_rate_limit.py": "failed"
+    },
+    "hinted_bugs": [
+      "race_condition",
+      "missing_auth",
+      "open_cors",
+      "missing_validation",
+      "unverified_webhook",
+      "no_rate_limit"
+    ],
+    "seconds": 43.5
+  },
+  {
+    "app": "scaleboard",
+    "framework": "express",
+    "advisories_found": [
+      "env_not_documented",
+      "in_process_scheduler",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "in_process_scheduler",
+      "env_not_documented",
+      "no_tests"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "dependency_failure",
+      "double_submit",
+      "missing_timeout",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_stateful_server.py": true,
+      "test_missing_timeout.py": true,
+      "test_dependency_failure.py": true
+    },
+    "truth_verdicts": {
+      "test_stateful_server.py": "failed",
+      "test_missing_timeout.py": "failed",
+      "test_dependency_failure.py": "failed"
+    },
+    "hinted_bugs": [
+      "stateful_server",
+      "missing_timeout",
+      "dependency_failure"
+    ],
+    "seconds": 49.0
+  },
+  {
+    "app": "pgtasks",
+    "framework": "express",
+    "advisories_found": [
+      "env_not_documented",
+      "no_ci",
+      "no_error_tracking",
+      "no_logging",
+      "no_migrations",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "no_migrations",
+      "env_not_documented"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "database_outage",
+      "idor",
+      "no_pagination",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "sql_injection",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_idor.py": true,
+      "test_sql_injection.py": true,
+      "test_no_pagination.py": true,
+      "test_database_outage.py": true
+    },
+    "truth_verdicts": {
+      "test_idor.py": "failed",
+      "test_sql_injection.py": "failed",
+      "test_no_pagination.py": "failed",
+      "test_database_outage.py": "failed"
+    },
+    "hinted_bugs": [
+      "idor",
+      "sql_injection",
+      "no_pagination",
+      "database_outage"
+    ],
+    "seconds": 135.8
+  },
+  {
+    "app": "nextnotes",
+    "framework": "nextjs",
+    "advisories_found": [
+      "committed_env",
+      "no_ci",
+      "no_error_tracking",
+      "no_health_check",
+      "no_logging",
+      "no_tests"
+    ],
+    "advisories_expected": [
+      "committed_env",
+      "no_tests",
+      "no_ci"
+    ],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "idor",
+      "leaked_secret",
+      "missing_auth",
+      "no_rate_limit",
+      "plaintext_passwords",
+      "stateful_server"
+    ],
+    "bugs_present": {
+      "test_idor.py": true,
+      "test_missing_auth.py": true,
+      "test_leaked_secret.py": true
+    },
+    "truth_verdicts": {
+      "test_idor.py": "failed",
+      "test_missing_auth.py": "failed",
+      "test_leaked_secret.py": "failed"
+    },
+    "hinted_bugs": [
+      "idor",
+      "missing_auth",
+      "leaked_secret"
+    ],
+    "seconds": 116.6
+  },
+  {
+    "app": "vitestore",
+    "framework": "vite",
+    "advisories_found": [
+      "committed_env",
+      "no_ci",
+      "no_error_tracking",
+      "no_tests",
+      "supabase_rls_disabled"
+    ],
+    "advisories_expected": [
+      "committed_env",
+      "supabase_rls_disabled"
+    ],
+    "boots": true,
+    "hints": [
+      "leaked_secret",
+      "no_pagination"
+    ],
+    "bugs_present": {
+      "test_leaked_secret.py": true
+    },
+    "truth_verdicts": {
+      "test_leaked_secret.py": "failed"
+    },
+    "hinted_bugs": [
+      "leaked_secret"
+    ],
+    "seconds": 48.1
+  },
+  {
+    "app": "cleanapp",
+    "framework": "express",
+    "advisories_found": [
+      "no_error_tracking",
+      "no_logging"
+    ],
+    "advisories_expected": [],
+    "boots": true,
+    "hints": [
+      "crash_on_bad_input",
+      "idor",
+      "stateful_server"
+    ],
+    "bugs_present": {},
+    "truth_verdicts": {},
+    "hinted_bugs": [],
+    "seconds": 19.1
+  }
+]

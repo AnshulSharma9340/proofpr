@@ -16,9 +16,15 @@ Built overnight; every step is a commit in this repo's history (`git log --oneli
 | Server, queue, GitHub App code | API tests: webhook signatures, install/push events, path traversal blocked, token auth, worker, JWT |
 | Unit and wire tests | 30 passing (`pytest -m "not docker"`) |
 
-### Benchmark numbers
+### Benchmark numbers (details: `bench/results/SUMMARY.md`)
 
-**[Filled in from the final run — see `bench/results/` for the latest `*-validate.md`.]**
+| Measure | Result |
+| --- | --- |
+| Apps that boot in the sandbox | 7/7 (Express, Next.js, Vite, Postgres) |
+| Planted bugs confirmed present by independent truth tests | 22/22 |
+| Planted bugs with a deterministic lead (before any model runs) | 22/22 |
+| Expected configuration findings detected | 17/17 |
+| Planted bugs flagged by Semgrep + Gitleaks | 2/22 |
 
 ## Ready, waiting on you
 

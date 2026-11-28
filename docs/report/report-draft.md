@@ -10,7 +10,7 @@ AI app builders let people with no programming background ship web applications 
 
 ProofPR is an agent harness that runs the app in an isolated Docker sandbox and has AI agents explore it. It reports a problem only after a test proves it on the running app, and opens a pull request only after the fix passes that test, the app's normal behaviour and an independent review. Its checks cover security, API robustness, scaling (load balancers, load, slow third parties), background jobs, databases (including Supabase and Firebase rules) and operations.
 
-On a seeded benchmark of 6 apps with 18 planted bugs, deterministic checks alone point at **[16]/18** bugs, against **2/18** for Semgrep and Gitleaks combined. **[TODO: recall, oracle-verified fix rate and cost of full scans, and the precision measured on 100 public vibe-coded repositories.]**
+On a seeded benchmark of 7 apps with 22 planted bugs, all of which boot in the sandbox, deterministic checks point at 22/22 planted bugs before any model runs, against 2/22 flagged by Semgrep and Gitleaks combined. **[TODO: recall, oracle-verified fix rate and cost of full scans, and the precision measured on 100 public vibe-coded repositories.]**
 
 ---
 
@@ -101,11 +101,12 @@ Six small apps written in the style of AI-generated code:
 | quicknotes | Express | 5 |
 | shopfast | Express, no Dockerfile | 6 |
 | scaleboard | Express, express-session | 3 |
-| pgtasks | Express, Postgres | 3 |
+| pgtasks | Express, Postgres | 4 |
+| nextnotes | Next.js 14 app router, no Dockerfile | 3 |
 | vitestore | React, Vite, Supabase client | 1 |
 | cleanapp | Express, carefully written | 0 (control) |
 
-Together they cover security, API, scaling and database bugs. For every planted bug we wrote a **truth test** independently of ProofPR. It fails on the app as shipped (`bench.run validate` confirms this) and passes only when the bug is really fixed.
+Together they cover security, API, scaling, concurrency and database bugs. For every planted bug we wrote a **truth test** independently of ProofPR. It fails on the app as shipped (`bench.run validate` confirms this) and passes only when the bug is really fixed.
 
 ### 5.2 Metrics
 
@@ -136,19 +137,33 @@ The study runs in **report-only mode**: no pull requests on other people's repos
 
 ### 6.1 The benchmark is sound, and deterministic leads already cover most bugs
 
-**[TODO: replace with the final `bench/results/*-validate.md` table.]**
+| App | Boots | Planted bugs present | With a deterministic lead | Expected config findings |
+| --- | --- | --- | --- | --- |
+| quicknotes | yes | 5/5 | 5/5 | 4/4 |
+| shopfast | yes | 6/6 | 6/6 | 3/3 |
+| scaleboard | yes | 3/3 | 3/3 | 3/3 |
+| pgtasks | yes | 4/4 | 4/4 | 2/2 |
+| nextnotes | yes | 3/3 | 3/3 | 3/3 |
+| vitestore | yes | 1/1 | 1/1 | 2/2 |
+| cleanapp (control) | yes | — | — | — |
+| **Total** | **7/7** | **22/22** | **22/22** | **17/17** |
 
-- Every planted bug was confirmed present by its truth test (18/18).
-- All 6 apps boot in the sandbox, including the generated Dockerfiles, Postgres, and the Vite build.
-- Deterministic checks point at most planted bugs before any model runs.
+Every planted bug is confirmed present by its truth test. Every app boots, including those with generated Dockerfiles (Express, Next.js, Vite) and the one needing Postgres. On the control app the deterministic checks raise 3 leads (suspicions, one of them a real scaling issue) and 2 low-severity configuration findings.
 
 ### 6.2 Static tools miss what only shows up at runtime
 
 | Tool | Planted bugs flagged | Other output |
 | --- | --- | --- |
-| Semgrep + Gitleaks | 2/18 (shopfast CORS; the service-role JWT in vitestore's committed `.env`) | 6 cookie-configuration warnings on scaleboard |
+| Semgrep + Gitleaks | 2/22 (shopfast CORS; the service-role JWT in vitestore's committed `.env`) | 8 Semgrep rules on scaleboard: 6 cookie settings, a hardcoded session secret (a real issue, though not planted), a path-join warning |
 
-They missed every IDOR, the SQL injection in pgtasks, the race condition, the crash on bad input, double-submit, missing rate limits, the forged webhook, and every scaling bug. Gitleaks also missed the hardcoded session secret `keyboard cat`.
+They missed:
+- every IDOR
+- the SQL injection in a template literal
+- the race condition
+- crashes on bad input and on a database outage
+- double-submit, missing rate limits and the forged webhook
+- every scaling bug
+- the OpenAI-style key in nextnotes' committed `.env`
 
 ### 6.3 Full scans
 
