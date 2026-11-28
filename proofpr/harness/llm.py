@@ -51,6 +51,7 @@ class LLM:
             fallbacks="default",
         ) as stream:
             message = stream.get_final_message()
+            request_id = getattr(stream, "request_id", None)
 
         usd = cost_of(message.usage, message.model)
         self.budget.add(usd)
@@ -69,6 +70,6 @@ class LLM:
             seconds=round(time.time() - started, 2),
             thinking=[b.thinking for b in message.content if b.type == "thinking" and b.thinking],
             text=[b.text for b in message.content if b.type == "text"],
-            request_id=getattr(message, "_request_id", None),
+            request_id=request_id,
         )
         return message
