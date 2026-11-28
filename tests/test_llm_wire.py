@@ -50,7 +50,11 @@ class _Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         _Mock.requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
-        payload = _tool_call_stream("finish", {"summary": "all checks done"})
+        # First turn: a normal tool call. Second turn: finish.
+        if len(body["messages"]) == 1:
+            payload = _tool_call_stream("echo", {"text": "hello sandbox"})
+        else:
+            payload = _tool_call_stream("finish", {"summary": "all checks done"})
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("request-id", "req_mock")
@@ -69,13 +73,24 @@ def test_llm_request_shape_and_streamed_tool_call(tmp_path: Path):
         budget = Budget(5.0)
         llm = LLM(budget, Trace(tmp_path / "trace.jsonl"), effort="high", client=client)
         agent = Agent("tester", "system prompt", [], llm, Trace(tmp_path / "trace.jsonl"))
-        agent.tools = [Tool("finish", "done", obj({"summary": {"type": "string"}}, ["summary"]),
-                            lambda inp: (agent.finish(inp["summary"]), "Done.")[1])]
+        agent.tools = [
+            Tool("echo", "echo", obj({"text": {"type": "string"}}, ["text"]), lambda inp: "echo: " + inp["text"]),
+            Tool("finish", "done", obj({"summary": {"type": "string"}}, ["summary"]),
+                 lambda inp: (agent.finish(inp["summary"]), "Done.")[1]),
+        ]
         result = agent.run("Test this app.")
     finally:
         server.shutdown()
 
     assert result.status == "done" and result.result == "all checks done"
+    # The second request replays the first turn exactly: thinking (with signature), tool_use, then our tool_result.
+    second = _Mock.requests[-1]["body"]["messages"]
+    assert [m["role"] for m in second] == ["user", "assistant", "user"]
+    blocks = second[1]["content"]
+    assert blocks[0]["type"] == "thinking" and blocks[0]["signature"] == "sig"
+    assert blocks[1] == {"type": "tool_use", "id": "toolu_1", "name": "echo", "input": {"text": "hello sandbox"}} or \
+        (blocks[1]["type"] == "tool_use" and blocks[1]["input"] == {"text": "hello sandbox"})
+    assert second[2]["content"][0] == {"type": "tool_result", "tool_use_id": "toolu_1", "content": "echo: hello sandbox"}
     req = _Mock.requests[-1]
     body = req["body"]
     assert req["path"].startswith("/v1/messages")
@@ -87,8 +102,8 @@ def test_llm_request_shape_and_streamed_tool_call(tmp_path: Path):
     assert body["cache_control"] == {"type": "ephemeral"}
     assert body["tools"][0]["eager_input_streaming"] is True
     assert body["max_tokens"] == 64000
-    # cost: 1200 input * $4 + 50 output * $20 + 800 cache reads * $0.20, per million (final usage wins)
-    assert abs(budget.spent_usd - (1200 * 4 + 50 * 20 + 800 * 0.2) / 1e6) < 1e-9
+    # two calls, each: 1200 input * $4 + 50 output * $20 + 800 cache reads * $0.20, per million (final usage wins)
+    assert abs(budget.spent_usd - 2 * (1200 * 4 + 50 * 20 + 800 * 0.2) / 1e6) < 1e-9
     trace = [json.loads(line) for line in (tmp_path / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
     call = next(e for e in trace if e["kind"] == "model_call")
     assert call["thinking"] == ["Plan: finish."] and call["request_id"] == "req_mock"
