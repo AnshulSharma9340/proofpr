@@ -14,7 +14,14 @@ def app_tools(ctx: ScanContext) -> list[Tool]:
     def http_request(inp: dict) -> str:
         sb = ctx.sandbox
         sb.ensure_running()
-        url = sb.host_url + inp["path"]
+        path = inp["path"]
+        if path.startswith(("http://", "https://")):  # accept a full URL, but only ever call the sandboxed app
+            from urllib.parse import urlsplit
+            parts = urlsplit(path)
+            path = parts.path + (f"?{parts.query}" if parts.query else "")
+        if not path.startswith("/"):
+            path = "/" + path
+        url = sb.host_url + path
         kwargs = {"headers": inp.get("headers", {}), "timeout": 15, "follow_redirects": False}
         if "json_body" in inp:
             kwargs["json"] = inp["json_body"]
