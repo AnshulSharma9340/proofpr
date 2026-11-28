@@ -262,6 +262,15 @@ def resume_scan(root: Path, llm=None, github_token: str | None = None, fix: bool
     return finish_scan(ctx, llm, budget, started, status)
 
 
+def scan_cost(ctx: ScanContext, budget: Budget) -> float:
+    """Total model cost of the scan across every run (a resume appends to the same trace)."""
+    try:
+        lines = (ctx.root / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        return sum(json.loads(line).get("cost_usd", 0) for line in lines if '"model_call"' in line)
+    except (OSError, json.JSONDecodeError):
+        return budget.spent_usd
+
+
 def finish_scan(ctx: ScanContext, llm, budget: Budget, started: float, status: str) -> ScanContext:
     """Score, report, publish, store, tear down."""
     cfg = ctx.cfg
@@ -271,7 +280,8 @@ def finish_scan(ctx: ScanContext, llm, budget: Budget, started: float, status: s
     before = scoring.score(ctx.findings, ctx.advisories, pack_names, after_fixes=False)
     after = scoring.score(ctx.findings, ctx.advisories, pack_names, after_fixes=True)
     minutes = (time.time() - started) / 60
-    body = pr_body(ctx, before, after, budget.spent_usd, minutes)
+    total_cost = scan_cost(ctx, budget)
+    body = pr_body(ctx, before, after, total_cost, minutes)
     if ctx.notes:
         body += "\n\n**Scan notes:**\n" + "\n".join(f"- {n}" for n in ctx.notes)
     (ctx.root / "report.md").write_text(body, encoding="utf-8")
@@ -301,12 +311,12 @@ def finish_scan(ctx: ScanContext, llm, budget: Budget, started: float, status: s
         "score_after": after,
     }, indent=2), encoding="utf-8")
     store.save(cfg.workdir / "proofpr.db", ctx, status=status, started=started, finished=time.time(),
-               cost=budget.spent_usd, before=before["overall"], after=after["overall"], pr_url=pr_url)
+               cost=total_cost, before=before["overall"], after=after["overall"], pr_url=pr_url)
     if ctx.findings and ctx.branch:  # lets `proofpr resume --retry-unfixed` revisit a finished scan
         save_checkpoint(ctx, "finished")
     if ctx.sandbox and not cfg.keep_sandbox:
         ctx.sandbox.teardown()
-    log(f"Score {before['overall']} -> {after['overall']}  |  cost ${budget.spent_usd:.2f}  |  {minutes:.1f} min  |  report: {ctx.root / 'report.md'}")
+    log(f"Score {before['overall']} -> {after['overall']}  |  cost ${total_cost:.2f}  |  {minutes:.1f} min  |  report: {ctx.root / 'report.md'}")
     return ctx
 
 
