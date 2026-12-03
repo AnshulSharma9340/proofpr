@@ -53,7 +53,7 @@ Turn the one-night demo into a solid, extensible core: a real pack interface, th
 
 ### Reliability
 - [x] Retries on API errors and rate limits
-- [ ] Resume a crashed scan from its last finished step
+- [x] Resume a crashed scan from its last finished step (`proofpr resume <scan_id>`, checkpoint after the Tester and after every fix)
 - [x] Unit tests for tools, guardrails, store and scoring
 
 ## Deliverables

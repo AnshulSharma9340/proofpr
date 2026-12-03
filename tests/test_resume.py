@@ -25,7 +25,8 @@ def test_scan_resumes_from_checkpoint(tmp_path: Path):
     cfg = ScanConfig(repo_url=str(repo), open_pr=False, workdir=tmp_path / "scans", fix_retries=1)
     first = run_scan(cfg, llm=FakeLLM(finding_phase), fix=False)  # "interrupted" right after proving
     checkpoint = json.loads((first.root / CHECKPOINT).read_text())
-    assert checkpoint["stage"] == "proven" and len(checkpoint["findings"]) == 3
+    # finish_scan always leaves a "finished" checkpoint; what matters is that nothing was fixed yet
+    assert checkpoint["stage"] == "finished" and len(checkpoint["findings"]) == 3
     assert all(f["status"] == "proven" for f in checkpoint["findings"])
 
     llm = FakeLLM(fix_phase)
@@ -34,4 +35,5 @@ def test_scan_resumes_from_checkpoint(tmp_path: Path):
     assert [f.status for f in resumed.findings] == ["fixed", "fixed", "fixed"]
     log = subprocess.run(["git", "log", "--oneline"], cwd=resumed.repo_dir, capture_output=True, text=True).stdout
     assert log.count("fix:") == 3
-    assert json.loads((first.root / CHECKPOINT).read_text())["stage"] == "fixing"
+    final = json.loads((first.root / CHECKPOINT).read_text())
+    assert final["stage"] == "finished" and all(f["status"] == "fixed" for f in final["findings"])

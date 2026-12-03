@@ -1,4 +1,4 @@
-# Status — 2026-11-29 (morning)
+# Status — 2026-12-03
 
 Built overnight; every step is a commit in this repo's history (`git log --oneline`). This page says what is **done and verified**, what is **ready but waiting on you**, and what is **not built yet**.
 
@@ -14,7 +14,7 @@ Built overnight; every step is a commit in this repo's history (`git log --oneli
 | Static baseline | Semgrep + Gitleaks flag only a few planted bugs (table below) |
 | Dashboard | Built and screenshotted: scans, proof before/after, pack scores, readiness trend, per-repo settings, configuration, leads, agent timeline, screenshots, PR text, deletion |
 | Server, queue, GitHub App code | API tests: webhook signatures, install/push events, path traversal blocked, token auth, worker, JWT |
-| Unit and wire tests | 30 passing (`pytest -m "not docker"`) |
+| Unit and wire tests | 40 passing (`pytest -m "not docker and not cli"`); 3 Docker end-to-end tests passing (`pytest -m docker`) |
 
 ### Benchmark numbers (details: `bench/results/SUMMARY.md`)
 
@@ -41,7 +41,7 @@ Agents now run through `claude -p` (`--via cli`, automatic when no key is set). 
 | Run | 34 min first pass, plus 12 min resume (Claude Code CLI bridge) |
 | Pull request | https://github.com/AnshulSharma9340/proofpr-demo-app/pull/1: one PR, updated by the resume; 9 commits, one per fix, proof tests included |
 
-Benchmark scans are running (`scans/bench-scan.log`). The LLM-only baseline is done (`study/baselines/SUMMARY.md`).
+Benchmark scans: 4 of 7 apps done before the run was stopped by low system memory: recall 18/18, really fixed 18/18 by independent truth tests, $83.55 (`bench/results/20261129-035713-scan-partial.md`). nextnotes, vitestore and cleanapp are left; nextnotes can resume from its checkpoint. The LLM-only baseline is done (`study/baselines/SUMMARY.md`).
 
 ## Ready, waiting on you
 
@@ -52,11 +52,9 @@ Benchmark scans are running (`scans/bench-scan.log`). The LLM-only baseline is d
 | Launch: open source, posts, Product Hunt | Public and outward-facing | Your call; plan in `docs/phases/phase-5-launch.md` |
 | Licence for this repo | Your decision | MIT or Apache-2.0 are the usual choices |
 | Privacy policy | Needs your contact details and a review | `docs/privacy-policy-draft.md` |
-| Push this repo to GitHub | Not asked yet | `gh repo create proofpr --private --source . --push` |
 
 ## Not built yet (honest list)
 
-- Resume a crashed scan from its last step (the study runner already resumes per repo).
 - Dev/prod config check; severity overrides per pack.
 - N+1 query counting, query-plan index checks, connection pooling.
 - Local Supabase and Firebase emulators (static rule checks are done).
@@ -66,6 +64,7 @@ Benchmark scans are running (`scans/bench-scan.log`). The LLM-only baseline is d
 
 ## Where things are
 
+- Code: private repo https://github.com/AnshulSharma9340/proofpr (test account)
 - How it works: `docs/ARCHITECTURE.md` · phases: `docs/phases/` · report draft: `docs/report/report-draft.md`
 - Presentation outline: `docs/presentation.md` · demo script: `docs/demo-script.md`
 - Benchmark results: `bench/results/` · static baseline: `study/baselines/`
