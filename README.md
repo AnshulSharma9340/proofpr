@@ -85,22 +85,12 @@ If the Tester can't make a test fail, the suspicion is dropped. It never reaches
 
 ## How it works
 
-```mermaid
-flowchart TB
-    subgraph run["1 · Understand and run the app"]
-        direction LR
-        A["Connect<br/>clone the repo"] --> B["Map<br/>static analysis<br/>+ Mapper agent"] --> C["Boot<br/>Docker sandbox<br/>+ databases, stubs"] --> D["Hunt<br/>browser crawl<br/>+ deterministic leads"]
-    end
-    subgraph proof["2 · Prove, fix, verify, publish"]
-        direction LR
-        E{{"Prove<br/>Tester agent writes<br/>a failing test"}} -->|"fails twice<br/>on a fresh app"| F["Fix<br/>Fixer agent<br/>smallest patch"]
-        F --> G{{"Verify<br/>harness checks<br/>+ Verifier agent"}}
-        G -->|"rejected: roll back,<br/>retry with feedback"| F
-        G -->|"accepted"| H["Publish<br/>one commit per fix<br/>+ proof tests + PR"]
-        E -.->|"can't prove it"| X["Dropped<br/>never reported"]
-    end
-    run --> proof
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
+    <img src="docs/assets/pipeline-light.svg" alt="Pipeline: Connect, Map, Boot, Hunt, then Prove, Fix, Verify and Publish. Rejected fixes are rolled back and retried; unproven suspects are dropped." width="100%">
+  </picture>
+</p>
 
 | Stage | What happens |
 | --- | --- |
@@ -127,10 +117,10 @@ The agent loop is our own harness on the Claude Messages API, with no agent fram
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><h3>10 → 9</h3>proven → fixed<br>on the demo app</td>
-    <td align="center" width="25%"><h3>58 → 91</h3>readiness score<br>on the demo app</td>
-    <td align="center" width="25%"><h3>18 / 18</h3>bugs found and fixed<br>4 of 7 benchmark apps</td>
-    <td align="center" width="25%"><h3>2 / 22</h3>caught by<br>Semgrep + Gitleaks</td>
+    <td align="center" width="25%"><h3>10 → 9</h3>proven → fixed<br>demo app</td>
+    <td align="center" width="25%"><h3>58 → 91</h3>readiness score<br>demo app</td>
+    <td align="center" width="25%"><h3>18 / 18</h3>found and fixed<br>4 benchmark apps</td>
+    <td align="center" width="25%"><h3>2 / 22</h3>found by<br>Semgrep + Gitleaks</td>
   </tr>
 </table>
 
