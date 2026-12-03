@@ -86,16 +86,20 @@ If the Tester can't make a test fail, the suspicion is dropped. It never reaches
 ## How it works
 
 ```mermaid
-flowchart LR
-    A["Connect<br/>clone the repo"] --> B["Map<br/>static analysis<br/>+ Mapper agent"]
-    B --> C["Boot<br/>Docker sandbox<br/>+ databases, stubs"]
-    C --> D["Hunt<br/>headless browser crawl<br/>+ deterministic leads"]
-    D --> E{{"Prove<br/>Tester agent writes<br/>a failing test"}}
-    E -->|"fails twice on a fresh app"| F["Fix<br/>Fixer agent<br/>smallest patch"]
-    E -.->|"can't prove it"| X["Dropped<br/>never reported"]
-    F --> G{{"Verify<br/>harness checks<br/>+ Verifier agent"}}
-    G -->|"rejected: roll back,<br/>retry with feedback"| F
-    G -->|"accepted"| H["Publish<br/>one commit per fix<br/>+ proof tests + PR"]
+flowchart TB
+    subgraph run["1 · Understand and run the app"]
+        direction LR
+        A["Connect<br/>clone the repo"] --> B["Map<br/>static analysis<br/>+ Mapper agent"] --> C["Boot<br/>Docker sandbox<br/>+ databases, stubs"] --> D["Hunt<br/>browser crawl<br/>+ deterministic leads"]
+    end
+    subgraph proof["2 · Prove, fix, verify, publish"]
+        direction LR
+        E{{"Prove<br/>Tester agent writes<br/>a failing test"}} -->|"fails twice<br/>on a fresh app"| F["Fix<br/>Fixer agent<br/>smallest patch"]
+        F --> G{{"Verify<br/>harness checks<br/>+ Verifier agent"}}
+        G -->|"rejected: roll back,<br/>retry with feedback"| F
+        G -->|"accepted"| H["Publish<br/>one commit per fix<br/>+ proof tests + PR"]
+        E -.->|"can't prove it"| X["Dropped<br/>never reported"]
+    end
+    run --> proof
 ```
 
 | Stage | What happens |
@@ -123,10 +127,10 @@ The agent loop is our own harness on the Claude Messages API, with no agent fram
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><h2>10 → 9</h2>problems proven → fixed<br>on the demo app</td>
-    <td align="center" width="25%"><h2>58 → 91</h2>Production Readiness Score<br>on the demo app</td>
-    <td align="center" width="25%"><h2>18 / 18</h2>planted bugs found and really fixed<br>(4 benchmark apps so far)</td>
-    <td align="center" width="25%"><h2>2 / 22</h2>planted bugs caught by<br>Semgrep + Gitleaks</td>
+    <td align="center" width="25%"><h3>10 → 9</h3>proven → fixed<br>on the demo app</td>
+    <td align="center" width="25%"><h3>58 → 91</h3>readiness score<br>on the demo app</td>
+    <td align="center" width="25%"><h3>18 / 18</h3>bugs found and fixed<br>4 of 7 benchmark apps</td>
+    <td align="center" width="25%"><h3>2 / 22</h3>caught by<br>Semgrep + Gitleaks</td>
   </tr>
 </table>
 
