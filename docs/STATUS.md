@@ -49,8 +49,7 @@ Benchmark scans: 4 of 7 apps done before the run was stopped by low system memor
 | --- | --- | --- |
 | 100-repo study | Real money, your budget, your guide's view on licences | Review `study/repos.draft.csv` (50 permissive app repos found), save as `study/repos.csv`, then `python -m study.run_study --total-budget <USD>` |
 | GitHub App | Needs your GitHub account | `docs/github-app.md` |
-| Launch: open source, posts, Product Hunt | Public and outward-facing | Your call; plan in `docs/phases/phase-5-launch.md` |
-| Licence for this repo | Your decision | MIT or Apache-2.0 are the usual choices |
+| Launch: posts, Product Hunt (the repo is already open source) | Public and outward-facing | Your call; plan in `docs/phases/phase-5-launch.md` |
 | Privacy policy | Needs your contact details and a review | `docs/privacy-policy-draft.md` |
 
 ## Not built yet (honest list)
@@ -64,7 +63,7 @@ Benchmark scans: 4 of 7 apps done before the run was stopped by low system memor
 
 ## Where things are
 
-- Code: private repo https://github.com/AnshulSharma9340/proofpr (test account)
+- Code: public repo https://github.com/AnshulSharma9340/proofpr (MIT licence); demo target https://github.com/AnshulSharma9340/proofpr-demo-app (public)
 - How it works: `docs/ARCHITECTURE.md` · phases: `docs/phases/` · report draft: `docs/report/report-draft.md`
 - Presentation outline: `docs/presentation.md` · demo script: `docs/demo-script.md`
 - Benchmark results: `bench/results/` · static baseline: `study/baselines/`

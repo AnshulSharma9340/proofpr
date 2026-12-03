@@ -22,7 +22,7 @@ Finish the academic side (report, paper, presentation) and the startup side (ope
 - [x] Answers ready for "how is this different from Copilot, CodeRabbit and Devin?"
 
 ### Open source
-- [ ] Choose a licence
+- [x] Choose a licence (MIT)
 - [x] Clean README with a 2-minute quick start
 - [x] Contribution guide for new checker packs
 

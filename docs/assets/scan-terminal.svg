@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="587" viewBox="0 0 1000 587" role="img" aria-label="ProofPR scan of the demo app: 10 proven problems, 9 fixed and verified, score 58 to 91, pull request opened">
+  <style>
+    text { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; font-size: 14px; white-space: pre; }
+    .l { animation: in .35s ease-out both; }
+    @keyframes in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  </style>
+  <rect x="0.5" y="0.5" width="999" height="586" rx="12" fill="#0d1117" stroke="#30363d"/>
+  <rect x="0.5" y="0.5" width="999" height="38" rx="12" fill="#161b22"/>
+  <rect x="0.5" y="26" width="999" height="13" fill="#161b22"/>
+  <line x1="0" y1="38.5" x2="1000" y2="38.5" stroke="#30363d"/>
+  <circle cx="22" cy="19.5" r="6" fill="#ff5f57"/>
+  <circle cx="42" cy="19.5" r="6" fill="#febc2e"/>
+  <circle cx="62" cy="19.5" r="6" fill="#28c840"/>
+  <text x="500.0" y="24" text-anchor="middle" fill="#8b949e" style="font-size:12.5px">real scan of proofpr-demo-app (log excerpt, first run + resume)</text>
+  <text class="l" style="animation-delay:0.25s" x="24" y="74" xml:space="preserve"><tspan fill="#3fb950">$ </tspan><tspan fill="#f0f6fc">python -m proofpr scan https://github.com/AnshulSharma9340/proofpr-demo-app</tspan></text>
+  <text class="l" style="animation-delay:0.41s" x="24" y="97" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">1/8 Connect: </tspan><tspan fill="#c9d1d9">cloning the repo</tspan></text>
+  <text class="l" style="animation-delay:0.57s" x="24" y="120" xml:space="preserve"><tspan fill="#8b949e">  express app, 12 routes, 0 env vars, 4 configuration findings</tspan></text>
+  <text class="l" style="animation-delay:0.73s" x="24" y="143" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">2/8 Map: </tspan><tspan fill="#c9d1d9">reading the code</tspan></text>
+  <text class="l" style="animation-delay:0.89s" x="24" y="166" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">3/8 Boot: </tspan><tspan fill="#c9d1d9">starting the app in a Docker sandbox</tspan></text>
+  <text class="l" style="animation-delay:1.05s" x="24" y="189" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">4/8 Hunt: </tspan><tspan fill="#c9d1d9">crawling the app in a headless browser</tspan></text>
+  <text class="l" style="animation-delay:1.21s" x="24" y="212" xml:space="preserve"><tspan fill="#8b949e">  13 leads for the Tester</tspan></text>
+  <text class="l" style="animation-delay:1.37s" x="24" y="235" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">5/8 Prove: </tspan><tspan fill="#c9d1d9">the Tester looks for problems and proves each one</tspan></text>
+  <text class="l" style="animation-delay:1.53s" x="24" y="258" xml:space="preserve"><tspan fill="#c9d1d9">  proven F1 </tspan><tspan fill="#ff7b72" font-weight="700">[critical]</tspan><tspan fill="#c9d1d9"> Admin key shipped to every browser unlocks the full user list</tspan></text>
+  <text class="l" style="animation-delay:1.69s" x="24" y="281" xml:space="preserve"><tspan fill="#c9d1d9">  proven F2 </tspan><tspan fill="#ff7b72" font-weight="700">[critical]</tspan><tspan fill="#c9d1d9"> Any logged-in user can read any other user&#x27;s notes</tspan></text>
+  <text class="l" style="animation-delay:1.85s" x="24" y="304" xml:space="preserve"><tspan fill="#c9d1d9">  proven F3 </tspan><tspan fill="#ffa657" font-weight="700">[high]</tspan><tspan fill="#c9d1d9"> Unlimited password guessing on login</tspan></text>
+  <text class="l" style="animation-delay:2.01s" x="24" y="327" xml:space="preserve"><tspan fill="#8b949e">  ⋮  7 more proven problems</tspan></text>
+  <text class="l" style="animation-delay:2.17s" x="24" y="350" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">6-7/8 Fix and verify</tspan></text>
+  <text class="l" style="animation-delay:2.33s" x="24" y="373" xml:space="preserve"><tspan fill="#c9d1d9">  F1 attempt 1: fixing &#x27;Admin key shipped to every browser unlocks the full user list&#x27;</tspan></text>
+  <text class="l" style="animation-delay:2.49s" x="24" y="396" xml:space="preserve"><tspan fill="#3fb950" font-weight="700">    fixed and verified (3dbbe37f)</tspan></text>
+  <text class="l" style="animation-delay:2.65s" x="24" y="419" xml:space="preserve"><tspan fill="#c9d1d9">  F9 attempt 3: fixing &#x27;Logins break as soon as more than one server runs&#x27;</tspan></text>
+  <text class="l" style="animation-delay:2.81s" x="24" y="442" xml:space="preserve"><tspan fill="#d29922" font-weight="700">    rejected by the Verifier: </tspan><tspan fill="#8b949e">The signing itself is good: HMAC-SHA256, a constant-time comparison…</tspan></text>
+  <text class="l" style="animation-delay:2.97s" x="24" y="465" xml:space="preserve"><tspan fill="#d29922">  F9 not fixed after 3 attempts</tspan></text>
+  <text class="l" style="animation-delay:3.13s" x="24" y="488" xml:space="preserve"><tspan fill="#8b949e">  ⋮</tspan></text>
+  <text class="l" style="animation-delay:3.29s" x="24" y="511" xml:space="preserve"><tspan fill="#2dd4bf" font-weight="700">8/8 Publish: </tspan><tspan fill="#c9d1d9">opening the pull request</tspan></text>
+  <text class="l" style="animation-delay:3.45s" x="24" y="534" xml:space="preserve"><tspan fill="#c9d1d9">  PR: </tspan><tspan fill="#58a6ff">https://github.com/AnshulSharma9340/proofpr-demo-app/pull/1</tspan></text>
+  <text class="l" style="animation-delay:3.61s" x="24" y="557" xml:space="preserve"><tspan fill="#f0f6fc" font-weight="700">Score </tspan><tspan fill="#3fb950" font-weight="700">58 -&gt; 91</tspan><tspan fill="#8b949e">  |  10 proven, 9 fixed and verified, 1 reported unfixed</tspan></text>
+</svg>
