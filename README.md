@@ -117,10 +117,10 @@ The agent loop is our own harness on the Claude Messages API, with no agent fram
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><h3>10 → 9</h3>proven → fixed<br>demo app</td>
-    <td align="center" width="25%"><h3>58 → 91</h3>readiness score<br>demo app</td>
-    <td align="center" width="25%"><h3>18 / 18</h3>found and fixed<br>4 benchmark apps</td>
-    <td align="center" width="25%"><h3>2 / 22</h3>found by<br>Semgrep + Gitleaks</td>
+    <td align="center" width="25%"><h3>10 → 9</h3>proven&nbsp;→&nbsp;fixed<br>demo&nbsp;app</td>
+    <td align="center" width="25%"><h3>58 → 91</h3>readiness&nbsp;score<br>demo&nbsp;app</td>
+    <td align="center" width="25%"><h3>18 / 18</h3>found&nbsp;and&nbsp;fixed<br>4&nbsp;benchmark&nbsp;apps</td>
+    <td align="center" width="25%"><h3>2 / 22</h3>found&nbsp;by<br>Semgrep&nbsp;+&nbsp;Gitleaks</td>
   </tr>
 </table>
 
